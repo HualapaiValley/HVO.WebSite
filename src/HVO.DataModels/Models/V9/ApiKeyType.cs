@@ -10,7 +10,7 @@ public enum ApiKeyType
 
     /// <summary>
     /// User key — used by external developers/applications on behalf of a person.
-    /// Claims come from ApiKeyClaim rows; ApiKeyOwner provides the linked Entra identity.
+    /// Claims come from ApiKeyClaim rows; ApiKeyOwner provides the linked OIDC subject.
     /// </summary>
     User = 1
 }

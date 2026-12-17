@@ -26,7 +26,9 @@ internal static class ForwardedHeadersConfiguration
                 throw new InvalidOperationException("ForwardedHeaders requires at least one known proxy or network when trust lists are configured.");
 
             // Override the framework host switch's initial unrestricted trust lists.
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+                | ForwardedHeaders.XForwardedHost;
+            options.AllowedHosts = configuration.GetSection("ForwardedHeaders:AllowedHosts").Get<string[]>() ?? [];
             options.ForwardLimit = 1;
             options.KnownProxies.Clear();
             options.KnownIPNetworks.Clear();

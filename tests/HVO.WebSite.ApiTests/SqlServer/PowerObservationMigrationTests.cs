@@ -25,6 +25,7 @@ public sealed class PowerObservationMigrationTests
 {
     private static readonly string[] Tables = ["PowerDeviceInventorySnapshot", "PowerConfigurationSnapshot", "PowerEnergySnapshot", "PowerInverterDetailSnapshot", "GatewayStatusSnapshot"];
     private const string Prior = "20260812031452_AddSmartShuntDetailSnapshots";
+    private const string ObservationIdentity = "20261004050923_PreservePowerObservationIdentity";
     private static readonly DateTime At = new(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc);
 
     [TestMethod]
@@ -157,23 +158,24 @@ public sealed class PowerObservationMigrationTests
     [TestMethod]
     public async Task DownBeforeNewRepeatedContentRestoresIndexes_AfterRepeatsFailsWithoutDeletingRows()
     {
-        await using var database = await SqlServerDatabase.CreateAsync();
+        await using var database = await SqlServerDatabase.CreateAsync(ObservationIdentity);
         await using var db = database.CreateContext();
+        var migrator = db.GetService<IMigrator>();
         foreach (var table in Tables) db.Add(Seed(table, "source", At, "a"));
         await db.SaveChangesAsync();
         var before = await ReadRowsAsync(db);
-        await db.GetService<IMigrator>().MigrateAsync(Prior);
+        await migrator.MigrateAsync(Prior);
         (await HashIndexesAsync(db)).Should().HaveCount(5);
         (await ReadRowsAsync(db)).Should().BeEquivalentTo(before, options => options.WithStrictOrdering());
-        await db.Database.MigrateAsync();
+        await migrator.MigrateAsync(ObservationIdentity);
         foreach (var table in Tables) db.Add(Seed(table, "source", At.AddSeconds(1), "a"));
         await db.SaveChangesAsync();
         var repeated = await ReadRowsAsync(db);
-        var downgrade = () => db.GetService<IMigrator>().MigrateAsync(Prior);
+        var downgrade = () => migrator.MigrateAsync(Prior);
         (await downgrade.Should().ThrowAsync<SqlException>()).Which.Number.Should().Be(51000);
         (await ReadRowsAsync(db)).Should().BeEquivalentTo(repeated, options => options.WithStrictOrdering());
         (await HashIndexesAsync(db)).Should().BeEmpty();
-        (await db.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
+        (await db.Database.GetAppliedMigrationsAsync()).Should().Contain(ObservationIdentity);
     }
 
     private static object Seed(string table, string source, DateTime at, string hash) => table switch

@@ -5,6 +5,8 @@ using FluentAssertions;
 using HVO.DataModels.Data;
 using HVO.WebSite.v9;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -19,8 +21,8 @@ namespace HVO.WebSite.ApiTests;
 /// <summary>
 /// Integration tests verifying that the /admin page enforces the AdminOnly policy.
 /// A lightweight TestAuthHandler is injected so tests can fabricate arbitrary
-/// ClaimsPrincipal values via the X-Test-Role request header without touching
-/// the real Entra OIDC flow.
+/// ClaimsPrincipal values via the X-Test-Role request header without invoking
+/// the remote Keycloak flow.
 /// </summary>
 [TestClass]
 public sealed class AdminPageAuthorizationTests
@@ -54,7 +56,7 @@ public sealed class AdminPageAuthorizationTests
         var response = await client.GetAsync("/admin");
 
         // Cookie auth challenges unauthenticated users by redirecting to the
-        // Entra OIDC authorize endpoint (handled by Microsoft.Identity.Web).
+        // Keycloak authorization endpoint.
         response.StatusCode.Should().Be(HttpStatusCode.Redirect);
         response.Headers.Location.Should().NotBeNull();
         response.Headers.Location!.ToString().Should().NotContain("/admin");
@@ -175,9 +177,8 @@ public sealed class AdminPageAuthorizationTests
                     ["KeyVault:Uri"] = string.Empty,
                     ["ForwardedHeaders:Enabled"] = "true",
                     ["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] = "true",
-                    ["AzureAd:ClientId"] = "00000000-0000-0000-0000-000000000001",
-                    ["AzureAd:ClientSecret"] = "test-dummy-secret",
-                    ["AzureAd:TenantId"] = "00000000-0000-0000-0000-000000000002",
+                    ["Oidc:ClientId"] = "hvo-website-test",
+                    ["Oidc:ClientSecret"] = "test-dummy-secret",
                     ["ConnectionStrings:HualapaiValleyObservatory"] =
                         "Server=(localdb)\\MSSQLLocalDB;Database=_AdminTest;Trusted_Connection=True;",
                 });
@@ -185,9 +186,15 @@ public sealed class AdminPageAuthorizationTests
 
             builder.ConfigureServices(services =>
             {
-                // Register the test auth scheme alongside the existing Microsoft Identity Web schemes.
+                services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
+                    options.Configuration = new OpenIdConnectConfiguration
+                    {
+                        Issuer = "https://keycloak.example.invalid/realms/hvo-test",
+                        AuthorizationEndpoint = "https://keycloak.example.invalid/realms/hvo-test/protocol/openid-connect/auth"
+                    });
+                // Register the test auth scheme alongside the existing cookie and OIDC schemes.
                 // PostConfigure then promotes it to the default authenticate scheme so it runs
-                // instead of the real cookie handler, keeping the Entra OIDC stack out of tests.
+                // instead of the real cookie handler for the injected principals.
                 services.AddAuthentication()
                     .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(
                         TestAuthHandler.SchemeName, _ => { });

@@ -134,7 +134,7 @@ public class HvoV9DbContext : DbContext
 
         modelBuilder.Entity<ApiKeyOwner>(entity =>
         {
-            entity.HasIndex(e => e.EntraObjectId).IsUnique();
+            entity.HasIndex(e => e.SubjectId).IsUnique();
             entity.Property(e => e.CreatedAt).HasColumnType("datetime2");
         });
 

@@ -229,10 +229,9 @@ public sealed class WeatherApiEndpointTests
                 {
                     // Disable Key Vault loading
                     ["KeyVault:Uri"] = string.Empty,
-                    // Dummy AzureAd values (OIDC not exercised in API key tests)
-                    ["AzureAd:ClientId"] = "00000000-0000-0000-0000-000000000001",
-                    ["AzureAd:ClientSecret"] = "test-dummy-secret",
-                    ["AzureAd:TenantId"] = "00000000-0000-0000-0000-000000000002",
+                    // Dummy Oidc values (OIDC not exercised in API key tests)
+                    ["Oidc:ClientId"] = "hvo-website-test",
+                    ["Oidc:ClientSecret"] = "test-dummy-secret",
                     // Dummy connection string (never used — DbContexts replaced below)
                     ["ConnectionStrings:HualapaiValleyObservatory"] =
                         "Server=(localdb)\\MSSQLLocalDB;Database=_WeatherV9Test;Trusted_Connection=True;"

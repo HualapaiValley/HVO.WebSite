@@ -2,6 +2,16 @@
 
 Decision-oriented context; release notes belong in the [root changelog](../CHANGELOG.md). Keep entries short, dated and source-backed. Complete prior sessions, including hardware measurements, private-GATT research and June model experiments, are preserved in the [source archive](archive/2026-10-04-project-history-source.md); observation dates not recorded there remain unknown.
 
+## 2026-12-17 — Website Phase 1 Keycloak authentication
+
+[#510](https://github.com/HualapaiValley/HVO.WebSite/issues/510) moves interactive
+website sessions to the shared Keycloak realm and standard ASP.NET Core OIDC
+and cookies. The host supplies a read-only client-secret file independently of
+legacy Key Vault configuration. Collector API keys and scope policies keep their
+existing contract. The reversible API-key owner migration preserves stored
+identifiers as `SubjectId`. Native ARM64 qualification, isolated Keycloak
+rehearsal and production cutover are separate steps.
+
 ## 2026-11-16 — Manual review bootstrapping
 
 Roy accepted (5:09 PM PST) the two round-2 independent reviews of 8c16c3bc — Sol

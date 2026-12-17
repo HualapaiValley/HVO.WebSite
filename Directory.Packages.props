@@ -35,8 +35,6 @@
     <PackageVersion Include="Azure.Security.KeyVault.Secrets" Version="4.12.0" />
 
     <!-- Microsoft Identity -->
-    <PackageVersion Include="Microsoft.Identity.Web" Version="4.14.2" />
-    <PackageVersion Include="Microsoft.Identity.Web.UI" Version="4.14.2" />
 
     <!-- ASP.NET Core / Web -->
     <PackageVersion Include="Asp.Versioning.Http" Version="10.2.2" />
@@ -67,11 +65,11 @@
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.13" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.13" />
     <!-- Keep transitive cryptography dependencies on the runtime release train. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
@@ -122,7 +120,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.13" />
     <PackageVersion Include="Microsoft.AspNetCore.Metadata" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.13" />
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.13" />
@@ -137,7 +135,7 @@
     <PackageVersion Include="Microsoft.Extensions.Logging.Configuration" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.13" />
-    <PackageVersion Include="Microsoft.Extensions.Validation" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.Validation" Version="10.0.16" />
     <PackageVersion Include="Microsoft.JSInterop" Version="10.0.13" />
     <PackageVersion Include="Microsoft.JSInterop.WebAssembly" Version="10.0.13" />
     <PackageVersion Include="System.Memory.Data" Version="10.0.13" />

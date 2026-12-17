@@ -1,7 +1,7 @@
 namespace HVO.WebSite.v9;
 
 /// <summary>
-/// Well-known Entra app role values for the hvo-website application registration.
+/// Well-known Keycloak client role values for hvo-website.
 /// These must match the "value" field in the app manifest appRoles array.
 /// </summary>
 public static class AppRoles

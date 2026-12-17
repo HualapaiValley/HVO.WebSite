@@ -9,16 +9,16 @@ public class ApiKeyOwner
     [Key]
     public Guid Id { get; set; }
 
-    /// <summary>Entra ID object ID of the linked user account.</summary>
+    /// <summary>OIDC subject of the linked user account.</summary>
     [Required]
     [MaxLength(64)]
-    public string EntraObjectId { get; set; } = string.Empty;
+    public string SubjectId { get; set; } = string.Empty;
 
-    /// <summary>Cached display name from Entra — for display and audit without AD lookups.</summary>
+    /// <summary>Cached display name for display and audit.</summary>
     [MaxLength(256)]
     public string? DisplayName { get; set; }
 
-    /// <summary>Cached email/UPN from Entra.</summary>
+    /// <summary>Cached email address.</summary>
     [MaxLength(256)]
     public string? Email { get; set; }
 

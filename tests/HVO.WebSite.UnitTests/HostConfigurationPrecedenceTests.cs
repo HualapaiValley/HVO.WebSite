@@ -8,6 +8,30 @@ namespace HVO.WebSite.UnitTests;
 public sealed class HostConfigurationPrecedenceTests
 {
     [TestMethod]
+    public void RestoreOidc_PreservesHostSettingsAndDiscardsVaultOnlyValues()
+    {
+        var configuration = new ConfigurationManager();
+        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Oidc:Authority"] = "https://host.example.invalid/realms/hvo",
+            ["Oidc:ClientSecretFile"] = "/run/secrets/client",
+        });
+        var host = HostConfigurationPrecedence.CaptureOidc(configuration);
+        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Oidc:Authority"] = "https://vault.example.invalid",
+            ["Oidc:ClientSecretFile"] = "",
+            ["Oidc:ClientSecret"] = "vault-only",
+        });
+
+        HostConfigurationPrecedence.RestoreOidc(configuration, host);
+
+        configuration["Oidc:Authority"].Should().Be("https://host.example.invalid/realms/hvo");
+        configuration["Oidc:ClientSecretFile"].Should().Be("/run/secrets/client");
+        configuration["Oidc:ClientSecret"].Should().BeNull();
+    }
+
+    [TestMethod]
     public void Restore_KeepsHostDatabaseConnectionAboveLaterCloudProvider()
     {
         const string localConnection = "Server=mssql;Database=HualapaiValleyObservatory;";

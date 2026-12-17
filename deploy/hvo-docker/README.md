@@ -33,10 +33,19 @@ the registry-image cutover; never restart the preserved Pi alongside this collec
   seeding runs EF migrations; authorize and checkpoint that actual target before
   starting a replacement. Schema authority is `HVO.DataModels`; an env template
   is not permission to migrate production data.
+- For Keycloak, use the `hvo-website` confidential client in the `hvo` realm.
+  Register `https://www.hualapaivalleyobservatory.org/signin-oidc` and
+  `https://www.hualapaivalleyobservatory.org/signout-callback-oidc` for login
+  and post-logout respectively. Caddy must be a trusted forwarded-header peer
+  and pass the external HTTPS scheme and host. The Compose allowlist defaults
+  to `www.hualapaivalleyobservatory.org`.
+- At approved cutover, the secret custodian materializes the Keycloak client
+  secret at `HVO_WEBSITE_OIDC_SECRET_PATH`. Compose bind-mounts it read-only as
+  `/run/secrets/hvo_website_oidc_client_secret`. The website fails startup if it
+  cannot read a non-blank regular file. Keep its contents out of `.env`.
 - Dedicated website runtime identity with secret-read access to `hvo-central-kv`
-  and wrap/unwrap access to the configured Key Vault Data Protection key.
-  Key Vault is loaded at startup; `AzureAd:*` configuration must describe the
-  registered Entra application/redirect URIs for the external host.
+  when `KeyVault__Uri` is populated, and wrap/unwrap access to the configured
+  Data Protection key independently of the startup secrets provider.
 - Durable `hvo-website-data-protection` volume, restricted checkpoint and a
   recovery owner. Preserve `DataProtection__ApplicationName=HVO.WebSite.v9`
   and access to every older protector still needed by retained keys.
@@ -124,9 +133,11 @@ is selected. The base Compose has a build definition but no explicit image
 tag, so `--no-build` alone is not a registry-tag selector. An approved pull, if
 needed, must target the same daemon before rollout.
 
-Verify readiness, protected browser/session continuity and bounded ingest after
-rollout. Roll back only the image/configuration that was changed, preserving the
-key-ring and database. The [Data Protection runbook](../../docs/WEBSITE_DATA_PROTECTION.md)
+Verify readiness, fresh Keycloak sign-in, role enforcement, logout and bounded
+ingest after rollout. A rollback to an image that expects `EntraObjectId`
+requires the reverse EF migration before that image starts. Preserve the
+key ring and verify the database checkpoint before reversing the schema.
+The [Data Protection runbook](../../docs/WEBSITE_DATA_PROTECTION.md)
 governs first plaintext-ring migration and restricted rollback archives. Never
 use `down -v` or broad volume pruning. The
 [former ACA record](../../docs/archive/website-container-app.md) preserves its

@@ -296,6 +296,7 @@ public sealed class WeatherApiEndpointsTests
             {
                 configBuilder.AddInMemoryCollection(new Dictionary<string, string?>
                 {
+                    ["Oidc:ClientSecret"] = "test-dummy-secret",
                     ["ConnectionStrings:HualapaiValleyObservatory"] = "Server=localhost;Database=HvoTest;User Id=sa;Password=Password!123;TrustServerCertificate=True;"
                 });
             });
