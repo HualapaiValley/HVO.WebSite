@@ -26,16 +26,18 @@ internal sealed class IngestTrustTestFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         if (HostForwarding) builder.UseSetting("FORWARDEDHEADERS_ENABLED", "true");
-        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-            new Dictionary<string, string?>(Configuration)
+        builder.ConfigureAppConfiguration((_, config) =>
+        {
+            config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["KeyVault:Uri"] = "",
                 ["EnableHttpsRedirect"] = "false",
-                ["AzureAd:ClientId"] = "00000000-0000-0000-0000-000000000001",
-                ["AzureAd:ClientSecret"] = "test-dummy-secret",
-                ["AzureAd:TenantId"] = "00000000-0000-0000-0000-000000000002",
+                ["Oidc:ClientId"] = "hvo-website-test",
+                ["Oidc:ClientSecret"] = "test-dummy-secret",
                 ["ConnectionStrings:HualapaiValleyObservatory"] = "Server=(localdb)\\MSSQLLocalDB;Database=_TrustTest;Trusted_Connection=True;"
-            }));
+            });
+            config.AddInMemoryCollection(Configuration);
+        });
         builder.ConfigureServices(services =>
         {
             if (Clock is not null) { services.RemoveAll<TimeProvider>(); services.AddSingleton(Clock); }

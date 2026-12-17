@@ -18,7 +18,7 @@ namespace HVO.DataModels.Migrations.V9
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("v9")
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -159,14 +159,14 @@ namespace HVO.DataModels.Migrations.V9
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
-                    b.Property<string>("EntraObjectId")
+                    b.Property<string>("SubjectId")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EntraObjectId")
+                    b.HasIndex("SubjectId")
                         .IsUnique();
 
                     b.ToTable("ApiKeyOwner", "v9");

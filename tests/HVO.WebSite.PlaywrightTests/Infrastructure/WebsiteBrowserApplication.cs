@@ -7,7 +7,6 @@ using HVO.WebSite.v9.Models;
 using HVO.WebSite.v9.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -17,8 +16,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
-using Microsoft.IdentityModel.Protocols;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.Playwright;
 
 namespace HVO.WebSite.PlaywrightTests.Infrastructure;
@@ -45,10 +42,11 @@ internal sealed class WebsiteBrowserApplication : IAsyncDisposable
                 builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["KeyVault:Uri"] = "",
-                    ["AzureAd:Authority"] = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000002/v2.0",
-                    ["AzureAd:TenantId"] = "00000000-0000-0000-0000-000000000002",
-                    ["AzureAd:ClientId"] = "00000000-0000-0000-0000-000000000001",
-                    ["AzureAd:ClientSecret"] = "test-only-dummy",
+                    ["Oidc:Authority"] = IdentityProvider.Issuer.ToString(),
+                    ["Oidc:MetadataAddress"] = IdentityProvider.MetadataAddress.ToString(),
+                    ["Oidc:RequireHttpsMetadata"] = "false",
+                    ["Oidc:ClientId"] = "hvo-website-test",
+                    ["Oidc:ClientSecret"] = "test-only-dummy",
                     ["DataProtection:KeysDirectory"] = "", ["DataProtection:BlobUri"] = "", ["DataProtection:KeyIdentifier"] = "",
                     ["EnableHttpsRedirect"] = "false",
                     ["ForwardedHeaders:Enabled"] = "false",
@@ -74,16 +72,6 @@ internal sealed class WebsiteBrowserApplication : IAsyncDisposable
                     services.AddScoped<IPowerInventoryConfigurationProvider, WebsiteInventoryProvider>();
                     services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, BrowserAuthenticationHandler>(BrowserAuthenticationHandler.SchemeName, _ => { });
                     services.PostConfigure<AuthenticationOptions>(options => options.DefaultAuthenticateScheme = BrowserAuthenticationHandler.SchemeName);
-                    // Preserve the real OIDC challenge handler, without contacting discovery/the identity provider.
-                    services.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
-                    {
-                        options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(new()
-                        {
-                            Issuer = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000002/v2.0",
-                            AuthorizationEndpoint = IdentityProvider.AuthorizationEndpoint.ToString(),
-                            EndSessionEndpoint = IdentityProvider.LogoutEndpoint.ToString(),
-                        });
-                    });
                 });
             });
         }
@@ -98,7 +86,7 @@ internal sealed class WebsiteBrowserApplication : IAsyncDisposable
     /// <summary>Seed a ticket protected by the real cookie handler, so sign-out must actually remove it.</summary>
     public async Task<string> SignInWithCookieAsync(IBrowserContext browser, string role)
     {
-        var scheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        var scheme = _application.Services.GetRequiredService<IOptions<AuthenticationOptions>>().Value.DefaultScheme!;
         var options = _application.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(scheme);
         var cookieName = options.Cookie.Name ?? throw new InvalidOperationException("Authentication cookie has no name.");
         var claims = new List<Claim> { new(ClaimTypes.Name, "Browser User"), new(ClaimTypes.NameIdentifier, "browser-user") };
@@ -143,7 +131,7 @@ internal sealed class WebsiteBrowserApplication : IAsyncDisposable
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             if (!Request.Headers.TryGetValue("X-Test-Role", out var role))
-                return Context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return Context.AuthenticateAsync(Context.RequestServices.GetRequiredService<IOptions<AuthenticationOptions>>().Value.DefaultScheme);
             var claims = new List<Claim> { new(ClaimTypes.Name, "Browser User"), new(ClaimTypes.NameIdentifier, "browser-user") };
             if (!string.IsNullOrWhiteSpace(role)) claims.Add(new(ClaimTypes.Role, role.ToString()));
             var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));

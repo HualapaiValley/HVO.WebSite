@@ -26,7 +26,13 @@ services:
       EnableHttpsRedirect: "${EnableHttpsRedirect:-false}"
       HealthChecks__ExposeDetailed: "${HealthChecks__ExposeDetailed:-false}"
       ConnectionStrings__HualapaiValleyObservatory: "${ConnectionStrings__HualapaiValleyObservatory}"
-      KeyVault__Uri: "${KeyVault__Uri:-https://hvo-central-kv.vault.azure.net/}"
+      KeyVault__Uri: "${KeyVault__Uri-https://hvo-central-kv.vault.azure.net/}"
+      Oidc__Authority: "${Oidc__Authority:-https://auth.hualapaivalleyobservatory.org/realms/hvo}"
+      Oidc__ClientId: "${Oidc__ClientId:-hvo-website}"
+      Oidc__ClientSecretFile: /run/secrets/hvo_website_oidc_client_secret
+      ForwardedHeaders__AllowedHosts__0: "${HVO_WEBSITE_EXTERNAL_HOST:-www.hualapaivalleyobservatory.org}"
+      ForwardedHeaders__KnownProxies__0: "${ForwardedHeaders__KnownProxies__0:-}"
+      ForwardedHeaders__KnownNetworks__0: "${ForwardedHeaders__KnownNetworks__0:-}"
       AZURE_CLIENT_ID: "${AZURE_CLIENT_ID}"
       AZURE_CLIENT_SECRET: "${AZURE_CLIENT_SECRET}"
       AZURE_TENANT_ID: "${AZURE_TENANT_ID}"
@@ -47,6 +53,12 @@ services:
       DataProtection__BlobUri: "${DataProtection__BlobUri:-}"
     volumes:
       - hvo-website-data-protection:/root/.aspnet/DataProtection-Keys
+      - type: bind
+        source: "${HVO_WEBSITE_OIDC_SECRET_PATH:-/etc/hvo/secrets/hvo_website_oidc_client_secret}"
+        target: /run/secrets/hvo_website_oidc_client_secret
+        read_only: true
+        bind:
+          create_host_path: false
     networks:
       - website
       - mssql

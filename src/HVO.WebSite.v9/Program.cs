@@ -24,8 +24,6 @@ using Microsoft.Extensions.Hosting;
 using System.Net.Http;
 using System.Net;
 using Azure.Identity;
-using Microsoft.Identity.Web;
-using Microsoft.Identity.Web.UI;
 using MudBlazor.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -60,6 +58,7 @@ namespace HVO.WebSite.v9
             var kvUri = builder.Configuration["KeyVault:Uri"];
             if (!string.IsNullOrWhiteSpace(kvUri))
             {
+                var hostOidc = HostConfigurationPrecedence.CaptureOidc(builder.Configuration);
                 builder.Configuration.AddAzureKeyVault(
                     new Uri(kvUri),
                     new DefaultAzureCredential());
@@ -68,6 +67,7 @@ namespace HVO.WebSite.v9
                 // self-hosted deployments provide the authoritative local SQL connection.
                 HostConfigurationPrecedence.Restore(builder.Configuration, hostDatabaseConnection);
                 HostConfigurationPrecedence.RestoreDataProtection(builder.Configuration, hostDataProtection);
+                HostConfigurationPrecedence.RestoreOidc(builder.Configuration, hostOidc);
             }
 
             // Emit one sanitized stdout stream; Docker bounds it and Promtail ships it once.
@@ -138,11 +138,9 @@ namespace HVO.WebSite.v9
             ConfigureDataProtection(services, configuration);
             ConfigureForwardedHeaders(services, configuration);
 
-            // Add Microsoft Entra ID authentication (OpenID Connect + cookie auth)
-            // Client secret is loaded from Key Vault at startup (AzureAd--ClientSecret)
-            services.AddMicrosoftIdentityWebAppAuthentication(configuration, "AzureAd");
+            services.AddOidcAuthentication();
 
-            // Add authorization services with API key scope policies and Entra app role policies
+            // Add API key scope policies and Keycloak client role policies.
             services.AddAuthorization(options =>
             {
                 options.AddPolicy("WeatherIngest", p => p.RequireClaim("scope", ApiScopes.WeatherIngest));
@@ -175,10 +173,6 @@ namespace HVO.WebSite.v9
                 sp.GetRequiredService<IOptions<PowerCompositionOptions>>().Value));
             services.AddSingleton<IPowerDashboardQuery, PowerDashboardQuery>();
 
-            // Add MVC controllers (includes Microsoft Identity UI controllers for sign-in/sign-out)
-            services.AddControllersWithViews()
-                .AddMicrosoftIdentityUI()
-                .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
             services.AddControllers()
                 .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
@@ -424,6 +418,7 @@ namespace HVO.WebSite.v9
             app.UseAuthorization();
             app.UseAntiforgery();
             app.MapStaticAssets();
+            app.MapAuthenticationEndpoints();
 
             // Add health check endpoints
             // IMPORTANT: These are the RECOMMENDED ASP.NET Core health check endpoints
@@ -484,11 +479,6 @@ namespace HVO.WebSite.v9
             {
                 Predicate = _ => false // Always returns healthy for liveness
             });
-
-            // Map MVC controllers with default route
-            app.MapControllerRoute(
-                name: "default",
-                pattern: "{controller=Home}/{action=Index}/{id?}");
 
             // Map API controllers
             app.MapControllers();

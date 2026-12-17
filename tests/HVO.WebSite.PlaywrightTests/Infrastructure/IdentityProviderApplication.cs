@@ -14,7 +14,7 @@ using Microsoft.Playwright;
 
 namespace HVO.WebSite.PlaywrightTests.Infrastructure;
 
-/// <summary>Owned OIDC navigation targets; no discovery, credentials or external provider is needed.</summary>
+/// <summary>Loopback discovery and browser navigation targets for the real OIDC handler.</summary>
 internal sealed class IdentityProviderApplication : IDisposable, IAsyncDisposable
 {
     public const string LandingPageText = "Test-owned identity provider landing page";
@@ -32,8 +32,14 @@ internal sealed class IdentityProviderApplication : IDisposable, IAsyncDisposabl
             requests.Enqueue(new Uri(context.Request.GetEncodedUrl()));
             return next(context);
         });
-        application.MapGet("/oauth2/v2.0/authorize", () => Results.Text(LandingPageText));
-        application.MapGet("/oauth2/v2.0/logout", () => Results.Text(LandingPageText));
+        application.MapGet("/realms/hvo-test/protocol/openid-connect/auth", () => Results.Text(LandingPageText));
+        application.MapGet("/realms/hvo-test/protocol/openid-connect/logout", () => Results.Text(LandingPageText));
+        application.MapGet("/realms/hvo-test/.well-known/openid-configuration", () => Results.Json(new
+        {
+            issuer = Issuer.ToString(),
+            authorization_endpoint = AuthorizationEndpoint.ToString(),
+            end_session_endpoint = LogoutEndpoint.ToString()
+        }));
         application.MapGet("/favicon.ico", () => Results.NoContent());
         try
         {
@@ -52,8 +58,10 @@ internal sealed class IdentityProviderApplication : IDisposable, IAsyncDisposabl
     }
 
     public Uri Address { get; }
-    public Uri AuthorizationEndpoint => new(Address, "/oauth2/v2.0/authorize");
-    public Uri LogoutEndpoint => new(Address, "/oauth2/v2.0/logout");
+    public Uri Issuer => new(Address, "/realms/hvo-test");
+    public Uri MetadataAddress => new(Address, "/realms/hvo-test/.well-known/openid-configuration");
+    public Uri AuthorizationEndpoint => new(Address, "/realms/hvo-test/protocol/openid-connect/auth");
+    public Uri LogoutEndpoint => new(Address, "/realms/hvo-test/protocol/openid-connect/logout");
 
     public async Task AssertNavigationAsync(IPage page, Uri endpoint)
     {

@@ -208,15 +208,22 @@ public sealed class WebsiteDashboardBrowserTests
         var signOut = page.GetByRole(AriaRole.Menu).GetByRole(AriaRole.Menuitem, new() { Name = "Sign out", Exact = true });
         await Assertions.Expect(signOut).ToBeVisibleAsync();
         await signOut.ClickAsync();
+        await page.WaitForURLAsync("**/auth/logout");
+        (await page.Context.CookiesAsync()).Should().Contain(cookie => cookie.Name == cookieName,
+            "opening confirmation must leave the session active");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign out", Exact = true }).ClickAsync();
         await application.IdentityProvider.AssertNavigationAsync(page, application.IdentityProvider.LogoutEndpoint);
         var logout = new Uri(page.Url);
         var query = QueryHelpers.ParseQuery(logout.Query);
         query["post_logout_redirect_uri"].ToString().Should().Be(new Uri(application.Address, "/signout-callback-oidc").ToString());
+        query["client_id"].ToString().Should().Be("hvo-website-test");
+        query.Should().NotContainKey("id_token_hint");
         query["state"].ToString().Should().NotBeNullOrWhiteSpace();
         (await page.Context.CookiesAsync()).Should().NotContain(cookie => cookie.Name == cookieName,
             "the real sign-out endpoint must expire the authentication cookie");
 
-        await page.GotoAsync(application.Address.ToString());
+        await page.GotoAsync(QueryHelpers.AddQueryString(query["post_logout_redirect_uri"].ToString(), "state", query["state"].ToString()));
+        new Uri(page.Url).Should().Be(application.Address);
         await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Sign in", Exact = true })).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Browser User" })).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator(".power-unauthenticated-card")).ToBeVisibleAsync();

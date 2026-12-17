@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using FluentAssertions;
 using HVO.DataModels.Data;
 using HVO.DataModels.Models.V9;
@@ -264,7 +265,7 @@ public class ApiKeyMiddlewareTests
         var owner = new ApiKeyOwner
         {
             Id = Guid.NewGuid(),
-            EntraObjectId = "entra-oid-abc123",
+            SubjectId = "354330ed-e5ba-478c-8805-c89a2ff25f3d",
             DisplayName = "Jane Dev",
             Email = "jane@example.com",
             CreatedAt = DateTime.UtcNow
@@ -277,7 +278,8 @@ public class ApiKeyMiddlewareTests
 
         await middleware.InvokeAsync(ctx, db);
 
-        ctx.User.FindFirst("entra_object_id")!.Value.Should().Be("entra-oid-abc123");
+        ctx.User.FindFirst("sub")!.Value.Should().Be("354330ed-e5ba-478c-8805-c89a2ff25f3d");
+        ctx.User.FindFirst(ClaimTypes.NameIdentifier)!.Value.Should().Be("354330ed-e5ba-478c-8805-c89a2ff25f3d");
         ctx.User.FindFirst("display_name")!.Value.Should().Be("Jane Dev");
         ctx.User.FindFirst(System.Security.Claims.ClaimTypes.Email)!.Value.Should().Be("jane@example.com");
     }

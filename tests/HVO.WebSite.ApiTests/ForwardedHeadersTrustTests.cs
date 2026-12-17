@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authentication;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +22,8 @@ public sealed class ForwardedHeadersTrustTests
     [DataRow("::ffff:10.20.30.41", null, "10.20.30.0/24", "https", "203.0.113.7", "https", "203.0.113.7", false)]
     [DataRow("127.0.0.1", null, null, "https", "203.0.113.7", "https", "203.0.113.7", true)]
     [DataRow("10.20.30.41", null, null, "https", "203.0.113.7", "http", "10.20.30.41", true)]
+    [DataRow("127.0.0.1", "", " ", "https", "203.0.113.7", "https", "203.0.113.7", true)]
+    [DataRow("192.0.2.10", "", " ", "https", "203.0.113.7", "http", "192.0.2.10", true)]
     [DataRow("10.20.30.40", "10.20.30.40", null, "https", "203.0.113.7", "https", "203.0.113.7", true)]
     [DataRow("10.20.30.41", "10.20.30.40", null, "https", "203.0.113.7", "http", "10.20.30.41", true)]
     [DataRow("10.20.30.40", "10.20.30.40", null, null, null, "http", "10.20.30.40", false)]
@@ -61,27 +65,63 @@ public sealed class ForwardedHeadersTrustTests
     }
 
     [TestMethod]
-    [DataRow("10.20.30.40", "https")]
-    [DataRow("10.20.30.41", "http")]
-    public async Task EntraChallengeRedirectUsesTrustedScheme(string peer, string expectedScheme)
+    [DataRow("192.0.2.10", "https://www.hualapaivalleyobservatory.org/signin-oidc")]
+    [DataRow("192.0.2.11", "http://internal.example.invalid/signin-oidc")]
+    public async Task OidcChallengeRedirectUsesTrustedExternalCallback(string peer, string expectedCallback)
     {
-        using var factory = CreateFactory(peer, "10.20.30.40", null, true);
+        using var factory = CreateComposeOidcFactory(peer);
         // Protocol metadata is local; this exercises the application's OIDC handler
-        // without contacting Entra or using a real tenant.
+        // without contacting Keycloak.
         using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
+            services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
                 options.Configuration = new OpenIdConnectConfiguration { AuthorizationEndpoint = "https://login.example.invalid/authorize", Issuer = "https://login.example.invalid" })));
         using var client = configured.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        var request = new HttpRequestMessage(HttpMethod.Get, "/MicrosoftIdentity/Account/SignIn");
-        request.Headers.Host = "observatory.example.invalid";
+        var request = new HttpRequestMessage(HttpMethod.Get, "/auth/login");
+        request.Headers.Host = "internal.example.invalid";
+        request.Headers.Add("X-Forwarded-Host", "www.hualapaivalleyobservatory.org");
         request.Headers.Add("X-Forwarded-Proto", "https");
         request.Headers.Add("X-Forwarded-For", "203.0.113.7");
         var response = await client.SendAsync(request);
         Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode, await response.Content.ReadAsStringAsync());
         var redirect = QueryHelpers.ParseQuery(response.Headers.Location!.Query)["redirect_uri"].ToString();
-        Assert.AreEqual(expectedScheme, new Uri(redirect).Scheme);
-        Assert.AreEqual("observatory.example.invalid", new Uri(redirect).Host);
-        Assert.AreEqual("/signin-oidc", new Uri(redirect).AbsolutePath);
+        Assert.AreEqual(expectedCallback, redirect);
+    }
+
+    [TestMethod]
+    public async Task OidcLogoutUsesTrustedExternalHttpsCallback()
+    {
+        using var factory = CreateComposeOidcFactory("192.0.2.10");
+        using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            const string scheme = AdminPageAuthorizationTests.TestAuthHandler.SchemeName;
+            services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, AdminPageAuthorizationTests.TestAuthHandler>(scheme, _ => { });
+            services.Configure<AuthenticationOptions>(options => options.DefaultAuthenticateScheme = scheme);
+            services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
+                options.Configuration = new OpenIdConnectConfiguration
+                {
+                    Issuer = "https://keycloak.example.invalid",
+                    EndSessionEndpoint = "https://keycloak.example.invalid/logout"
+                });
+        }));
+        using var client = configured.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Host = "internal.example.invalid";
+        client.DefaultRequestHeaders.Add("X-Forwarded-Host", "www.hualapaivalleyobservatory.org");
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.7");
+        client.DefaultRequestHeaders.Add(AdminPageAuthorizationTests.TestAuthHandler.RoleHeader, "User");
+
+        using var confirmation = await client.GetAsync("/auth/logout");
+        Assert.AreEqual(HttpStatusCode.OK, confirmation.StatusCode);
+        var html = await confirmation.Content.ReadAsStringAsync();
+        var token = Regex.Match(html, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.IsFalse(string.IsNullOrWhiteSpace(token));
+        using var logout = await client.PostAsync("/auth/logout",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }));
+        Assert.AreEqual(HttpStatusCode.Redirect, logout.StatusCode);
+        var parameters = QueryHelpers.ParseQuery(logout.Headers.Location!.Query);
+        Assert.AreEqual("https://www.hualapaivalleyobservatory.org/signout-callback-oidc",
+            parameters["post_logout_redirect_uri"].ToString());
+        Assert.AreEqual("hvo-website-test", parameters["client_id"].ToString());
     }
 
     public static IEnumerable<object[]> ForwardingModes() =>
@@ -90,6 +130,21 @@ public sealed class ForwardedHeadersTrustTests
         from environment in new[] { false, true }
         from trust in new[] { "network", "proxies", "loopback", "unknown" }
         select new object[] { application, host, environment, trust };
+
+    private static IngestTrustTestFactory CreateComposeOidcFactory(string peer)
+    {
+        // A focused run can feed the sanitized Compose render via the process
+        // environment. Normal runs use the same example values without Docker.
+        var useRenderedSettings = Environment.GetEnvironmentVariable("HVO_TEST_USE_COMPOSE_FORWARDING") == "true";
+        var factory = new IngestTrustTestFactory { Peer = IPAddress.Parse(peer), HostForwarding = !useRenderedSettings };
+        if (!useRenderedSettings)
+        {
+            factory.Configuration["ForwardedHeaders:KnownProxies:0"] = "192.0.2.10";
+            factory.Configuration["ForwardedHeaders:KnownNetworks:0"] = "";
+            factory.Configuration["ForwardedHeaders:AllowedHosts:0"] = "www.hualapaivalleyobservatory.org";
+        }
+        return factory;
+    }
 
     [TestMethod]
     [DynamicData(nameof(ForwardingModes))]
@@ -128,17 +183,17 @@ public sealed class ForwardedHeadersTrustTests
 
     [TestMethod]
     [DynamicData(nameof(RedirectModes))]
-    public async Task EveryFlagCombinationKeepsEntraRedirectAtNearestTrustedScheme(
+    public async Task EveryFlagCombinationKeepsOidcRedirectAtNearestTrustedScheme(
         bool application, bool host, bool environment, string nearestScheme)
     {
         using var hostEnvironment = new ForwardingEnvironment(environment);
         var unknownPeer = nearestScheme == "unknown";
         using var factory = CreateModeFactory(unknownPeer ? "10.20.31.40" : "10.20.30.40", application, host, "network");
         using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
+            services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
                 options.Configuration = new OpenIdConnectConfiguration { AuthorizationEndpoint = "https://login.example.invalid/authorize", Issuer = "https://login.example.invalid" })));
         using var client = configured.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        var request = new HttpRequestMessage(HttpMethod.Get, "/MicrosoftIdentity/Account/SignIn");
+        var request = new HttpRequestMessage(HttpMethod.Get, "/auth/login");
         request.Headers.Host = "observatory.example.invalid";
         request.Headers.Add("X-Forwarded-For", "203.0.113.7, 10.20.30.41");
         request.Headers.Add("X-Forwarded-Proto", nearestScheme == "http" ? "https, http" : "http, https");

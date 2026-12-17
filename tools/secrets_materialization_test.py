@@ -15,6 +15,7 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sync-secrets-from-keyvault.sh"
 SCRIPT_TEXT = Path(os.environ.get("HVO_MATERIALIZATION_SCRIPT_UNDER_TEST", SCRIPT)).read_text()
+WEBSITE_COMPOSE = SCRIPT.parent.parent / "deploy/hvo-docker/docker-compose.yml"
 SQL_KEY = "ConnectionStrings__HualapaiValleyObservatory"
 SQL = "Server=sql.example.invalid,14330;Database=fixture;Password=old-sql-sentinel;Encrypt=True;TrustServerCertificate=False;"
 SSH = "offline-ssh-sentinel\nsecond-ssh-line"
@@ -190,6 +191,8 @@ class MaterializationTests(unittest.TestCase):
             content = (self.root / path).read_text()
             self.assertTrue(expected_sql in content, "SQL target/options were not preserved")
             self.assertTrue("OWNER_SETTING=keep" in content, "owner setting was changed")
+            if path != ".env":
+                self.assertIn("KeyVault__Uri=https://hvo-central-kv.vault.azure.net/", content)
         source = subprocess.run(["bash", "-c", 'source "$1"; [[ "$SSH_PRIVATE_KEY" == "$2" ]]',
                                  "fixture", str(self.root / ".env"), SSH],
                                 env=self.environment, capture_output=True, timeout=10)
@@ -212,6 +215,38 @@ class MaterializationTests(unittest.TestCase):
                 self.assertEqual(0o700, stat.S_IMODE(entry.stat().st_mode))
         calls = (self.root / "az-calls").read_text().splitlines()
         self.assertEqual(3, calls.count(SQL_SECRET), "a run should fetch each secret once")
+
+    def test_website_startup_vault_opt_out_survives_sync_and_compose(self):
+        data_protection = {
+            "DataProtection__ApplicationName": "FixtureApplication",
+            "DataProtection__BlobUri": "",
+            "DataProtection__KeyIdentifier": "https://fixture.vault.azure.net/keys/data-protection",
+        }
+        for path, uri in ((WEBSITE, ""), (HANDOFF, "https://old.example.invalid/")):
+            with (self.root / path).open("a") as website_env:
+                website_env.write(f"KeyVault__Uri={uri}\n")
+                for key, value in data_protection.items():
+                    website_env.write(f"{key}={value}\n")
+
+        # Both files have drift elsewhere, so apply rewrites them.
+        self.materialize()
+        before = self.snapshot()
+        for mode in ("--check", "--apply"):
+            result, _ = self.run_sync(mode)
+            self.assertEqual(0, result.returncode)
+            self.assertTrue(before == self.snapshot(), "vault mode caused drift after apply")
+
+        for path, uri in ((WEBSITE, ""), (HANDOFF, "https://hvo-central-kv.vault.azure.net/")):
+            with self.subTest(path=path):
+                parsed = subprocess.run([
+                    "docker", "compose", "--env-file", str(self.root / path),
+                    "-f", str(WEBSITE_COMPOSE), "config", "--format", "json",
+                ], env=self.environment, capture_output=True, text=True, check=True)
+                rendered = json.loads(parsed.stdout)["services"]["hvo-website"]["environment"]
+                self.assertEqual(uri, rendered["KeyVault__Uri"])
+                for key, value in data_protection.items():
+                    self.assertEqual(value, rendered[key])
+                self.assertEqual("/root/.aspnet/DataProtection-Keys", rendered["DataProtection__KeysDirectory"])
 
     def test_valid_check_reports_drift_without_writes(self):
         before = self.snapshot()

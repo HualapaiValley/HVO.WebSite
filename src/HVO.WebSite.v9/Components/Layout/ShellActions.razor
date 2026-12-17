@@ -5,11 +5,11 @@
 <AuthorizeView>
     <Authorized Context="authentication">
         <MudMenu Label="@(authentication.User.Identity?.Name ?? "Account")" Disabled="@(!_interactive)" Variant="Variant.Text" Color="Color.Inherit" EndIcon="Icons.Material.Outlined.ExpandMore">
-            <MudMenuItem Href="MicrosoftIdentity/Account/SignOut">Sign out</MudMenuItem>
+            <MudMenuItem Href="auth/logout" data-enhance-nav="false">Sign out</MudMenuItem>
         </MudMenu>
     </Authorized>
     <NotAuthorized>
-        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="MicrosoftIdentity/Account/SignIn">Sign in</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="auth/login" data-enhance-nav="false">Sign in</MudButton>
     </NotAuthorized>
 </AuthorizeView>
 

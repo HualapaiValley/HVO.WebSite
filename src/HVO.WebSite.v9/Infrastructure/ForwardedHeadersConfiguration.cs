@@ -17,16 +17,23 @@ internal static class ForwardedHeadersConfiguration
             var networkSection = configuration.GetSection("ForwardedHeaders:KnownNetworks");
             var proxies = proxySection.Get<string[]>() ?? [];
             var networks = networkSection.Get<string[]>() ?? [];
-            var parsedProxies = proxies.Select(value => IPAddress.TryParse(value, out var address)
-                && !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any)
-                ? address : throw new InvalidOperationException($"Invalid ForwardedHeaders:KnownProxies entry '{value}'.")).ToArray();
-            var parsedNetworks = networks.Select(value => System.Net.IPNetwork.TryParse(value, out var network) && network.PrefixLength > 0
-                ? network : throw new InvalidOperationException($"Invalid ForwardedHeaders:KnownNetworks entry '{value}'.")).ToArray();
-            if ((proxySection.Exists() || networkSection.Exists()) && parsedProxies.Length + parsedNetworks.Length == 0)
-                throw new InvalidOperationException("ForwardedHeaders requires at least one known proxy or network when trust lists are configured.");
+            // Compose supplies empty slots when an operator leaves a setting unset.
+            var parsedProxies = proxies.Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => IPAddress.TryParse(value, out var address)
+                    && !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any)
+                    ? address : throw new InvalidOperationException($"Invalid ForwardedHeaders:KnownProxies entry '{value}'."))
+                .ToArray();
+            var parsedNetworks = networks.Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => System.Net.IPNetwork.TryParse(value, out var network) && network.PrefixLength > 0
+                    ? network : throw new InvalidOperationException($"Invalid ForwardedHeaders:KnownNetworks entry '{value}'."))
+                .ToArray();
+            if (!string.IsNullOrWhiteSpace(proxySection.Value) || !string.IsNullOrWhiteSpace(networkSection.Value))
+                throw new InvalidOperationException("ForwardedHeaders:KnownProxies and ForwardedHeaders:KnownNetworks require indexed entries.");
 
             // Override the framework host switch's initial unrestricted trust lists.
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+                | ForwardedHeaders.XForwardedHost;
+            options.AllowedHosts = configuration.GetSection("ForwardedHeaders:AllowedHosts").Get<string[]>() ?? [];
             options.ForwardLimit = 1;
             options.KnownProxies.Clear();
             options.KnownIPNetworks.Clear();

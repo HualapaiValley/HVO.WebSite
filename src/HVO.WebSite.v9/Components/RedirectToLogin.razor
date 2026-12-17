@@ -3,7 +3,8 @@
 @code {
     protected override void OnInitialized()
     {
-        var returnUrl = Uri.EscapeDataString(Navigation.Uri);
-        Navigation.NavigateTo($"MicrosoftIdentity/Account/SignIn?redirectUri={returnUrl}", forceLoad: true);
+        var current = new Uri(Navigation.Uri);
+        var returnUrl = Uri.EscapeDataString(current.PathAndQuery + current.Fragment);
+        Navigation.NavigateTo($"auth/login?returnUrl={returnUrl}", forceLoad: true);
     }
 }

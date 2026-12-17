@@ -98,6 +98,8 @@ Subsequent stages include:
 
 - Existing `deploy/hvo-docker/.env` and `.env-handoff/hvo-docker.env`: registry,
   dedicated `WebsiteRuntime--*` identity, Key Vault URI, seeding values and SQL.
+  An explicit blank `KeyVault__Uri=` in either file opts that file out of startup
+  secrets loading and is preserved during synchronization.
   Each existing website file also needs its intended parsable SQL string.
   Missing website files are skipped, not created. Custom website/publisher env
   paths are not discovered automatically.

@@ -118,10 +118,11 @@ public class ApiKeyAuthMiddleware
             claims.Add(new Claim(claim.ClaimType, claim.ClaimValue));
         }
 
-        // For User-type keys, attach Entra owner metadata
+        // For User-type keys, attach OIDC owner metadata
         if (apiKey.Type == ApiKeyType.User && apiKey.Owner is not null)
         {
-            claims.Add(new Claim("entra_object_id", apiKey.Owner.EntraObjectId));
+            claims.Add(new Claim(ClaimTypes.NameIdentifier, apiKey.Owner.SubjectId));
+            claims.Add(new Claim("sub", apiKey.Owner.SubjectId));
             if (apiKey.Owner.Email is not null)
                 claims.Add(new Claim(ClaimTypes.Email, apiKey.Owner.Email));
             if (apiKey.Owner.DisplayName is not null)

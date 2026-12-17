@@ -5,7 +5,7 @@ Docker volume `hvo-website-data-protection`. Key XML is encrypted with the Azure
 Key Vault key identified by `DataProtection__KeyIdentifier` before it is written
 to the volume.
 
-Data Protection secures Entra authentication cookies, OIDC state, antiforgery
+Data Protection secures website authentication cookies, OIDC state, antiforgery
 tokens, and other protected ASP.NET Core payloads. Keep
 `DataProtection__ApplicationName=HVO.WebSite.v9` unchanged so every replacement
 container uses the same application discriminator.

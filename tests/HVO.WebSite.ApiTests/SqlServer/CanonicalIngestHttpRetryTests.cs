@@ -146,9 +146,8 @@ public sealed class CanonicalIngestHttpRetryTests
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["KeyVault:Uri"] = string.Empty,
-                ["AzureAd:ClientId"] = "00000000-0000-0000-0000-000000000001",
-                ["AzureAd:ClientSecret"] = "isolated-test-dummy",
-                ["AzureAd:TenantId"] = "00000000-0000-0000-0000-000000000002",
+                ["Oidc:ClientId"] = "hvo-website-test",
+                ["Oidc:ClientSecret"] = "isolated-test-dummy",
                 ["ConnectionStrings:HualapaiValleyObservatory"] = "Server=127.0.0.1;Database=Unused;User Id=unused;Password=unused;"
             }));
             builder.ConfigureServices(services =>
