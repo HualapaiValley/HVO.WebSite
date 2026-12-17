@@ -1,8 +1,7 @@
 namespace HVO.WebSite.v9;
 
 /// <summary>
-/// Well-known Keycloak client role values for hvo-website.
-/// These must match the "value" field in the app manifest appRoles array.
+/// Keycloak hvo-website client roles mapped to the flat roles claim in the ID token.
 /// </summary>
 public static class AppRoles
 {

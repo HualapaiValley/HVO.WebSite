@@ -11,6 +11,9 @@ legacy Key Vault configuration. Collector API keys and scope policies keep their
 existing contract. The reversible API-key owner migration preserves stored
 identifiers as `SubjectId`. Native ARM64 qualification, isolated Keycloak
 rehearsal and production cutover are separate steps.
+Compose takes the immediate Caddy peer or a narrow CIDR from the operator for
+HTTPS callback generation. Secret synchronization preserves an explicit
+startup Key Vault opt-out in the website env files.
 
 ## 2026-11-16 — Manual review bootstrapping
 

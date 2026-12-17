@@ -37,8 +37,13 @@ the registry-image cutover; never restart the preserved Pi alongside this collec
   Register `https://www.hualapaivalleyobservatory.org/signin-oidc` and
   `https://www.hualapaivalleyobservatory.org/signout-callback-oidc` for login
   and post-logout respectively. Caddy must be a trusted forwarded-header peer
-  and pass the external HTTPS scheme and host. The Compose allowlist defaults
-  to `www.hualapaivalleyobservatory.org`.
+  and pass the external HTTPS scheme and host. Replace the documentation-only
+  `192.0.2.10` in `ForwardedHeaders__KnownProxies__0` with the exact immediate
+  Caddy source address seen by the website. If that address varies, leave the
+  proxy setting blank and set `ForwardedHeaders__KnownNetworks__0` to the
+  smallest CIDR containing the required Caddy addresses. When both settings
+  are blank, only loopback peers are trusted. The Compose host allowlist
+  defaults to `www.hualapaivalleyobservatory.org`.
 - At approved cutover, the secret custodian materializes the Keycloak client
   secret at `HVO_WEBSITE_OIDC_SECRET_PATH`. Compose bind-mounts it read-only as
   `/run/secrets/hvo_website_oidc_client_secret`. The website fails startup if it
@@ -77,7 +82,12 @@ a complete root bootstrap. Then, with the approved prerequisites satisfied:
 ```
 
 Synchronization populates `AZURE_CLIENT_*` from `WebsiteRuntime--*`, distinct
-from the developer identity. It does not rotate vault credentials. Managed
+from the developer identity. To disable startup secrets loading, set the
+single assignment `KeyVault__Uri=` in the deployed env file and in any handoff
+copy that will replace it. Check and apply preserve this explicit blank.
+A missing or nonempty assignment continues to synchronize to the central vault
+URI. The helper still materializes credentials and Data Protection still needs
+its wrapping-key access. Synchronization leaves vault credentials in place. Managed
 website files must already exist; custom `HVO_WEBSITE_ENV_FILE` (or legacy
 `HVO_WEBSITE_DEPLOY_ENV_FILE`) locations need explicit secure materialization.
 Never dump the env file, rendered Compose environment or key-ring XML.
@@ -97,6 +107,9 @@ docker compose --env-file deploy/hvo-docker/.env \
   -f deploy/hvo-docker/docker-compose.yml config --format json |
   jq -e '.services["hvo-website"] as $s |
     $s.environment.ASPNETCORE_URLS == "http://+:8080" and
+    ($s.environment.ForwardedHeaders__KnownProxies__0 != "" or
+     $s.environment.ForwardedHeaders__KnownNetworks__0 != "") and
+    $s.environment.ForwardedHeaders__KnownProxies__0 != "192.0.2.10" and
     $s.environment.DataProtection__ApplicationName == "HVO.WebSite.v9" and
     $s.environment.DataProtection__KeysDirectory == "/root/.aspnet/DataProtection-Keys" and
     $s.environment.DataProtection__BlobUri == "" and

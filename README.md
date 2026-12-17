@@ -29,9 +29,10 @@ hosts; they do not need production SQL, Home Assistant or physical hardware.
 explain Chromium/system dependencies. Integration lanes have separate disposable
 or loopback prerequisites; Live execution requires an explicit assignment.
 
-The ordinary website needs real SQL, Entra and Key Vault configuration, including
-seed/migration startup behavior. Use test-owned hosts for a hardware-free first
-success. See [website setup](src/HVO.WebSite.v9/README.md),
+The ordinary website needs SQL for startup seeding and migrations, and Keycloak
+OIDC configuration for browser sign-in. The startup Key Vault secrets provider
+is optional. Use test-owned hosts for a hardware-free first success.
+See [website setup](src/HVO.WebSite.v9/README.md),
 [configuration ownership](deploy/hvo-docker/README.md) and
 [Key Vault materialization](docs/development/key-vault-materialization.md).
 There is no root `.env.example` to copy.
@@ -62,7 +63,8 @@ test assemblies, the fixture host and operational tools.
 - [Weather queries](docs/development/canonical-weather-queries.md), [retry durability](docs/development/canonical-ingest-retries.md), [power observation identity](docs/development/power-observation-identity.md) and [UTC power history](docs/development/power-history-utc.md)
 - [Decision history](docs/PROJECT_HISTORY.md), [changelog](CHANGELOG.md) and [open decisions](docs/FUTURE_WORK.md)
 
-Raw ingest keys are scoped runtime secrets; browser sign-in uses Entra roles.
+Raw ingest keys are scoped runtime secrets. Browser authorization uses the
+`Admin` and `User` client roles from the flat Keycloak `roles` claim for `hvo-website`.
 Endpoint/authentication/units/source identity details belong to these owners and
 their linked controller source.
 

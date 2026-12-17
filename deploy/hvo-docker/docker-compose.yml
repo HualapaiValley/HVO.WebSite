@@ -31,6 +31,8 @@ services:
       Oidc__ClientId: "${Oidc__ClientId:-hvo-website}"
       Oidc__ClientSecretFile: /run/secrets/hvo_website_oidc_client_secret
       ForwardedHeaders__AllowedHosts__0: "${HVO_WEBSITE_EXTERNAL_HOST:-www.hualapaivalleyobservatory.org}"
+      ForwardedHeaders__KnownProxies__0: "${ForwardedHeaders__KnownProxies__0:-}"
+      ForwardedHeaders__KnownNetworks__0: "${ForwardedHeaders__KnownNetworks__0:-}"
       AZURE_CLIENT_ID: "${AZURE_CLIENT_ID}"
       AZURE_CLIENT_SECRET: "${AZURE_CLIENT_SECRET}"
       AZURE_TENANT_ID: "${AZURE_TENANT_ID}"

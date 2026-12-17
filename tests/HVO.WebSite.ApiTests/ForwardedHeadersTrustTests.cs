@@ -22,6 +22,8 @@ public sealed class ForwardedHeadersTrustTests
     [DataRow("::ffff:10.20.30.41", null, "10.20.30.0/24", "https", "203.0.113.7", "https", "203.0.113.7", false)]
     [DataRow("127.0.0.1", null, null, "https", "203.0.113.7", "https", "203.0.113.7", true)]
     [DataRow("10.20.30.41", null, null, "https", "203.0.113.7", "http", "10.20.30.41", true)]
+    [DataRow("127.0.0.1", "", " ", "https", "203.0.113.7", "https", "203.0.113.7", true)]
+    [DataRow("192.0.2.10", "", " ", "https", "203.0.113.7", "http", "192.0.2.10", true)]
     [DataRow("10.20.30.40", "10.20.30.40", null, "https", "203.0.113.7", "https", "203.0.113.7", true)]
     [DataRow("10.20.30.41", "10.20.30.40", null, "https", "203.0.113.7", "http", "10.20.30.41", true)]
     [DataRow("10.20.30.40", "10.20.30.40", null, null, null, "http", "10.20.30.40", false)]
@@ -63,11 +65,11 @@ public sealed class ForwardedHeadersTrustTests
     }
 
     [TestMethod]
-    [DataRow("10.20.30.40", "https")]
-    [DataRow("10.20.30.41", "http")]
-    public async Task OidcChallengeRedirectUsesTrustedScheme(string peer, string expectedScheme)
+    [DataRow("192.0.2.10", "https://www.hualapaivalleyobservatory.org/signin-oidc")]
+    [DataRow("192.0.2.11", "http://internal.example.invalid/signin-oidc")]
+    public async Task OidcChallengeRedirectUsesTrustedExternalCallback(string peer, string expectedCallback)
     {
-        using var factory = CreateFactory(peer, "10.20.30.40", null, true);
+        using var factory = CreateComposeOidcFactory(peer);
         // Protocol metadata is local; this exercises the application's OIDC handler
         // without contacting Keycloak.
         using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
@@ -82,17 +84,13 @@ public sealed class ForwardedHeadersTrustTests
         var response = await client.SendAsync(request);
         Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode, await response.Content.ReadAsStringAsync());
         var redirect = QueryHelpers.ParseQuery(response.Headers.Location!.Query)["redirect_uri"].ToString();
-        Assert.AreEqual(expectedScheme, new Uri(redirect).Scheme);
-        Assert.AreEqual(expectedScheme == "https" ? "www.hualapaivalleyobservatory.org" : "internal.example.invalid",
-            new Uri(redirect).Host);
-        Assert.AreEqual("/signin-oidc", new Uri(redirect).AbsolutePath);
+        Assert.AreEqual(expectedCallback, redirect);
     }
 
     [TestMethod]
     public async Task OidcLogoutUsesTrustedExternalHttpsCallback()
     {
-        using var factory = CreateFactory("10.20.30.40", "10.20.30.40", null, false);
-        factory.Configuration["ForwardedHeaders:AllowedHosts:0"] = "www.hualapaivalleyobservatory.org";
+        using var factory = CreateComposeOidcFactory("192.0.2.10");
         using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
         {
             const string scheme = AdminPageAuthorizationTests.TestAuthHandler.SchemeName;
@@ -132,6 +130,21 @@ public sealed class ForwardedHeadersTrustTests
         from environment in new[] { false, true }
         from trust in new[] { "network", "proxies", "loopback", "unknown" }
         select new object[] { application, host, environment, trust };
+
+    private static IngestTrustTestFactory CreateComposeOidcFactory(string peer)
+    {
+        // A focused run can feed the sanitized Compose render via the process
+        // environment. Normal runs use the same example values without Docker.
+        var useRenderedSettings = Environment.GetEnvironmentVariable("HVO_TEST_USE_COMPOSE_FORWARDING") == "true";
+        var factory = new IngestTrustTestFactory { Peer = IPAddress.Parse(peer), HostForwarding = !useRenderedSettings };
+        if (!useRenderedSettings)
+        {
+            factory.Configuration["ForwardedHeaders:KnownProxies:0"] = "192.0.2.10";
+            factory.Configuration["ForwardedHeaders:KnownNetworks:0"] = "";
+            factory.Configuration["ForwardedHeaders:AllowedHosts:0"] = "www.hualapaivalleyobservatory.org";
+        }
+        return factory;
+    }
 
     [TestMethod]
     [DynamicData(nameof(ForwardingModes))]

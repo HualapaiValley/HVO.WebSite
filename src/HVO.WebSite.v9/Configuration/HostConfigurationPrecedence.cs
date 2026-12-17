@@ -32,13 +32,12 @@ internal static class HostConfigurationPrecedence
         ConfigurationManager configuration,
         DataProtectionSettings hostSettings)
     {
-        if (!string.IsNullOrWhiteSpace(hostSettings.ApplicationName))
-            configuration["DataProtection:ApplicationName"] = hostSettings.ApplicationName;
-        if (string.IsNullOrWhiteSpace(hostSettings.KeysDirectory) && string.IsNullOrWhiteSpace(hostSettings.BlobUri))
+        if (string.IsNullOrWhiteSpace(hostSettings.KeysDirectory))
         {
             return;
         }
 
+        configuration["DataProtection:ApplicationName"] = hostSettings.ApplicationName;
         configuration["DataProtection:KeysDirectory"] = hostSettings.KeysDirectory;
         configuration["DataProtection:BlobUri"] = hostSettings.BlobUri;
         configuration["DataProtection:KeyIdentifier"] = hostSettings.KeyIdentifier;

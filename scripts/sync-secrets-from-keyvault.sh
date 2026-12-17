@@ -407,7 +407,11 @@ for env_file in deploy/hvo-docker/.env .env-handoff/hvo-docker.env; do
 	sync_dotenv_secret "$env_file" AZURE_CLIENT_ID WebsiteRuntime--AzureClientId
 	sync_dotenv_secret "$env_file" AZURE_CLIENT_SECRET WebsiteRuntime--AzureClientSecret
 	sync_dotenv_secret "$env_file" AZURE_TENANT_ID WebsiteRuntime--AzureTenantId
-	sync_dotenv_value "$env_file" KeyVault__Uri "$central_uri"
+	# An explicit empty assignment disables only the website's startup provider.
+	# An absent or populated setting retains the existing central URI sync.
+	if ! startup_vault_uri="$(read_dotenv_value "$repo_root/$env_file" KeyVault__Uri)" || [[ -n "$startup_vault_uri" ]]; then
+		sync_dotenv_value "$env_file" KeyVault__Uri "$central_uri"
+	fi
 	sync_dotenv_secret "$env_file" Seeding__DavisApiKey Seeding--DavisApiKey
 	sync_dotenv_secret "$env_file" Seeding__WeatherReadApiKey Seeding--WeatherReadApiKey
 	sync_dotenv_secret "$env_file" Seeding__BmsApiKey Seeding--BmsApiKey

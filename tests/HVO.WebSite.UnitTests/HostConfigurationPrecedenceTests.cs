@@ -1,6 +1,7 @@
 using FluentAssertions;
 using HVO.WebSite.v9.Configuration;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HVO.WebSite.UnitTests;
 
@@ -74,6 +75,7 @@ public sealed class HostConfigurationPrecedenceTests
         var hostSettings = HostConfigurationPrecedence.CaptureDataProtection(configuration);
         configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["DataProtection:ApplicationName"] = "LegacyApplication",
             ["DataProtection:KeysDirectory"] = string.Empty,
             ["DataProtection:BlobUri"] = "https://legacy.blob.core.windows.net/keys.xml",
             ["DataProtection:KeyIdentifier"] = "https://legacy.vault.azure.net/keys/data-protection",
@@ -88,17 +90,48 @@ public sealed class HostConfigurationPrecedenceTests
     }
 
     [TestMethod]
-    public void RestoreDataProtection_LeavesCloudRepositoryWhenNoHostMountIsConfigured()
+    public void RestoreDataProtection_PreservesProviderProtectorForHostBlobRepository()
     {
         var configuration = new ConfigurationManager();
+        const string blobUri = "https://host.blob.core.windows.net/rings/keys.xml";
+        const string keyIdentifier = "https://cloud.vault.azure.net/keys/data-protection";
+        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DataProtection:BlobUri"] = blobUri,
+            ["DataProtection:KeysDirectory"] = "",
+            ["DataProtection:KeyIdentifier"] = "",
+        });
         var hostSettings = HostConfigurationPrecedence.CaptureDataProtection(configuration);
         configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["DataProtection:BlobUri"] = "https://cloud.blob.core.windows.net/keys.xml",
+            ["DataProtection:KeyIdentifier"] = keyIdentifier,
         });
 
         HostConfigurationPrecedence.RestoreDataProtection(configuration, hostSettings);
 
-        configuration["DataProtection:BlobUri"].Should().Be("https://cloud.blob.core.windows.net/keys.xml");
+        configuration["DataProtection:BlobUri"].Should().Be(blobUri);
+        configuration["DataProtection:KeyIdentifier"].Should().Be(keyIdentifier);
+        var configure = () => HVO.WebSite.v9.Program.ConfigureDataProtection(new ServiceCollection(), configuration);
+        configure.Should().NotThrow();
+    }
+
+    [TestMethod]
+    public void RestoreDataProtection_LeavesProviderRepositoryAndApplicationNameWhenNoHostMountIsConfigured()
+    {
+        var configuration = new ConfigurationManager();
+        configuration["DataProtection:ApplicationName"] = "HVO.WebSite.v9";
+        var hostSettings = HostConfigurationPrecedence.CaptureDataProtection(configuration);
+        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DataProtection:ApplicationName"] = "ProviderApplication",
+            ["DataProtection:BlobUri"] = "https://cloud.blob.core.windows.net/rings/keys.xml",
+            ["DataProtection:KeyIdentifier"] = "https://cloud.vault.azure.net/keys/data-protection",
+        });
+
+        HostConfigurationPrecedence.RestoreDataProtection(configuration, hostSettings);
+
+        configuration["DataProtection:ApplicationName"].Should().Be("ProviderApplication");
+        configuration["DataProtection:BlobUri"].Should().Be("https://cloud.blob.core.windows.net/rings/keys.xml");
+        configuration["DataProtection:KeyIdentifier"].Should().Be("https://cloud.vault.azure.net/keys/data-protection");
     }
 }
