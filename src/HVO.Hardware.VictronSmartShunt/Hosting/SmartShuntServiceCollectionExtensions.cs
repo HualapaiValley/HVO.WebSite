@@ -21,7 +21,8 @@ public static class SmartShuntServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<SmartShuntOptions>, SmartShuntOptionsValidator>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddHvoEdgeIngestAuthentication<SmartShuntOptions>(configuration,
-            "SmartShunt:CentralApiKeySecret", static options => options.CentralApiKeySecret);
+            "SmartShunt:CentralApiKeySecret", static options => options.CentralApiKeySecret,
+            static options => options.CentralIngestBaseEndpoint);
         services.AddHostedService<SmartShuntCollectorInitializer>();
         services.AddScoped<ISmartShuntOutboxWriter, SmartShuntOutboxWriter>();
         services.AddSingleton<IEdgeOutboxBatchSender, SmartShuntOutboxBatchSender>();

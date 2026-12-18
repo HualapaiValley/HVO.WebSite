@@ -1,18 +1,16 @@
 using System.Net;
 using System.Net.Http.Headers;
 using HVO.Edge.Contracts;
-using Microsoft.Extensions.Options;
 
 namespace HVO.Edge.Hosting.Authentication;
 
 internal sealed class EdgeIngestAuthenticationHandler(
-    IOptions<EdgeIngestAuthOptions> configured, EdgeIngestTokenProvider tokens) : DelegatingHandler
+    EdgeIngestAuthSnapshot options, EdgeIngestTokenProvider tokens) : DelegatingHandler
 {
     private const long MaxReplayBytes = 30_000_000;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var options = configured.Value;
         request.Headers.Remove(GatewayApiKeyMatcher.HeaderName);
         if (!options.UseClientCredentials)
         {
@@ -21,9 +19,11 @@ internal sealed class EdgeIngestAuthenticationHandler(
             return await base.SendAsync(request, cancellationToken);
         }
 
-        if (request.RequestUri is not { IsAbsoluteUri: true } uri
-            || !(uri.Scheme == Uri.UriSchemeHttps || options.AllowInsecureTokenEndpoint && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))
+        if (request.RequestUri is not { } uri || !EdgeIngestAuthentication.AllowsBearerTransport(uri, options.AllowLoopbackHttp))
+        {
+            tokens.ReportDeliveryError("insecure_ingest_endpoint");
             throw new HttpRequestException("Gateway bearer delivery requires HTTPS or explicit loopback HTTP.");
+        }
 
         // Buffer within the API's request size limit before sending so a stream can be replayed.
         if (request.Content is { } content)
@@ -32,7 +32,11 @@ internal sealed class EdgeIngestAuthenticationHandler(
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
         var response = await base.SendAsync(request, cancellationToken);
         if (response.StatusCode != HttpStatusCode.Unauthorized)
+        {
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+                tokens.ReportDeliveryError("ingest_unauthorized");
             return response;
+        }
 
         response.Dispose();
         tokens.Reject(token);
@@ -42,6 +46,8 @@ internal sealed class EdgeIngestAuthenticationHandler(
         response = await base.SendAsync(retry, cancellationToken);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             tokens.Reject(replacement);
+        else if (response.StatusCode == HttpStatusCode.Forbidden)
+            tokens.ReportDeliveryError("ingest_unauthorized");
         response.RequestMessage = request;
         return response;
     }

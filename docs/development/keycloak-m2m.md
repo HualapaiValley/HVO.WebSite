@@ -24,8 +24,11 @@ and 403 for valid credentials without the necessary permission.
 Legacy system and user keys continue to use `X-Api-Key`. Keys whose registered
 plaintext starts with `hvo_` can also use `Authorization: Bearer`. Send one
 credential per request. The owner migration defaults existing owners to enabled.
-Setting `v9.ApiKeyOwner.IsEnabled` to false blocks linked user keys even with a
-warm cache. The key's active flag, scope and expiry still apply.
+A User key requires a current, enabled owner on every request. Disabling
+the owner or deleting it (which clears `OwnerId`) returns 401 without updating
+`LastUsedAt`, even when the gateway uses a key with cached claims. Restore an
+enabled owner association or issue a replacement for any orphaned User key.
+The key's active flag, scope and expiry still apply. System keys can remain ownerless.
 
 ## Keycloak service-account configuration
 
@@ -50,11 +53,15 @@ sources, add an issuer-controlled `source` access-token claim with each exact
 source ID. Keep issuer-side claim assignment under administrative control.
 For migration of a source already reserved by an active static key, bind the
 gateway service account's `sub` to that key's database ID. For example, use a
-local website Compose override with the following setting under the service's
-`environment` mapping:
+local `deploy/hvo-docker/docker-compose.override.yml` with this service
+environment mapping. The [website rollout helper](../../deploy/hvo-docker/README.md#authorized-rollout-and-rollback)
+includes that file automatically, including when an image tag is selected.
 
 ```yaml
-ApiBearer__LegacySourceOwners__1c0463fc-90f2-4354-ac8a-890a195cf2e1: "d34eaa97-455d-43c0-bbd1-fb7a11b40a38"
+services:
+  hvo-website:
+    environment:
+      ApiBearer__LegacySourceOwners__1c0463fc-90f2-4354-ac8a-890a195cf2e1: "d34eaa97-455d-43c0-bbd1-fb7a11b40a38"
 ```
 
 The key is the service account's subject and the value is the legacy
@@ -87,8 +94,12 @@ filename. Keep credential values in secret files.
 ```
 
 Use HTTPS for the token endpoint and central ingest. Disposable tests can
-enable `AllowInsecureTokenEndpoint` for loopback HTTP and the gateway's existing
-insecure central ingest switch for the loopback website. `TimeoutSeconds` bounds
+enable `Edge:IngestAuth:AllowInsecureTokenEndpoint` to allow HTTP loopback on
+both the token endpoint and the central ingest endpoint. The gateway's existing
+`AllowInsecureCentralIngest` switch is also required for HTTP loopback ingest.
+ClientCredentials startup rejects non-loopback HTTP on either endpoint.
+The selected credential is loaded at startup. Restart the gateway after replacing
+its credential file. `TimeoutSeconds` bounds
 token HTTP operations (1–60 seconds). Optional `Audience` and `Resource` send
 the corresponding form parameters when the provider supports them. For a
 standard Keycloak client, use the audience mapper and leave those parameters

@@ -13,12 +13,19 @@ public static class RegularSecretFile
             // O_PATH pins the inode without opening it for I/O. A FIFO or device
             // therefore cannot block startup or be opened for reading.
             const int openPath = 0x200000;
-            const int noFollow = 0x20000;
             const int closeOnExec = 0x80000;
             const int atEmptyPath = 0x1000;
             const uint statType = 0x0001;
             const ushort fileTypeMask = 0xf000;
             const ushort regularFile = 0x8000;
+
+            // Linux UAPI fcntl flags differ between the ARM and x86 ABIs.
+            var noFollow = RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.Arm64 or Architecture.Arm => 0x8000,
+                Architecture.X64 or Architecture.X86 => 0x20000,
+                _ => throw new PlatformNotSupportedException()
+            };
 
             // SafeFileHandle on Unix considers fd 0 valid.
             using var handle = new SafeFileHandle(Open(path, openPath | closeOnExec | (allowSymbolicLinks ? 0 : noFollow)), ownsHandle: true);

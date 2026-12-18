@@ -63,9 +63,10 @@ public sealed class EdgeIngestAuthenticationTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task UnauthorizedRefreshesOnceAndReplaysIdenticalBody(bool rejectReplacement)
+    [DataRow(HttpStatusCode.OK)]
+    [DataRow(HttpStatusCode.Unauthorized)]
+    [DataRow(HttpStatusCode.Forbidden)]
+    public async Task UnauthorizedRefreshesOnceAndReplaysIdenticalBody(HttpStatusCode replayStatus)
     {
         var count = 0;
         var deliveries = new ConcurrentQueue<(string Authorization, string Body)>();
@@ -78,9 +79,7 @@ public sealed class EdgeIngestAuthenticationTests
                 var body = await reader.ReadToEndAsync();
                 var auth = request.Headers.Authorization.ToString();
                 deliveries.Enqueue((auth, body));
-                return rejectReplacement || auth != $"Bearer {AccessToken}-2"
-                    ? Results.Unauthorized()
-                    : Results.Ok();
+                return auth != $"Bearer {AccessToken}-2" ? Results.Unauthorized() : Results.StatusCode((int)replayStatus);
             });
         });
         using var directory = new TestDirectory();
@@ -90,12 +89,12 @@ public sealed class EdgeIngestAuthenticationTests
         using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(EdgeIngestAuthentication.ClientName);
         using var body = new StreamContent(new MemoryStream(Encoding.UTF8.GetBytes("{\"example\":1}")));
         using var response = await client.PostAsync(server.Urls.Single() + "/ingest", body);
-        Assert.AreEqual(rejectReplacement ? HttpStatusCode.Unauthorized : HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual(replayStatus, response.StatusCode);
         Assert.AreEqual(2, count);
         CollectionAssert.AreEqual(
             new[] { ($"Bearer {AccessToken}-1", "{\"example\":1}"), ($"Bearer {AccessToken}-2", "{\"example\":1}") },
             deliveries.ToArray());
-        Assert.AreEqual(rejectReplacement ? "ingest_unauthorized" : null, provider.GetDiagnostics().LastErrorCategory);
+        Assert.AreEqual(replayStatus == HttpStatusCode.OK ? null : "ingest_unauthorized", provider.GetDiagnostics().LastErrorCategory);
     }
 
     [TestMethod]
@@ -185,6 +184,99 @@ public sealed class EdgeIngestAuthenticationTests
         Assert.AreEqual("ApiKey", provider.GetRequiredService<EdgeIngestTokenProvider>().GetDiagnostics().Mode);
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task IdleHostKeepsStartupCredentialUntilRestart(bool oauth)
+    {
+        const string rotatedSecret = "rotated-fixture-secret";
+        var usedCredentials = new ConcurrentQueue<string>();
+        await using var server = await LoopbackWebApplication.StartAsync(app =>
+        {
+            app.MapPost("/token", (HttpRequest request) =>
+            {
+                usedCredentials.Enqueue(request.Headers.Authorization.ToString());
+                return Token(AccessToken);
+            });
+            app.MapPost("/ingest", (HttpRequest request) =>
+            {
+                if (oauth)
+                    return request.Headers.Authorization == "Bearer " + AccessToken ? Results.Ok() : Results.Unauthorized();
+
+                usedCredentials.Enqueue(request.Headers["X-Api-Key"].ToString());
+                return Results.Ok();
+            });
+        });
+        using var directory = new TestDirectory();
+        directory.WriteSecret(Secret);
+        var settings = Settings(server.Urls.Single());
+        settings["Edge:IngestAuth:Mode"] = oauth ? "ClientCredentials" : "ApiKey";
+
+        using (var host = CreateHost())
+        {
+            await host.StartAsync();
+            Assert.IsEmpty(usedCredentials);
+            directory.WriteSecret(rotatedSecret);
+            await SendAsync(host);
+            await host.StopAsync();
+        }
+
+        using var restarted = CreateHost();
+        await restarted.StartAsync();
+        await SendAsync(restarted);
+        await restarted.StopAsync();
+        CollectionAssert.AreEqual(new[] { WireValue(Secret), WireValue(rotatedSecret) }, usedCredentials.ToArray());
+
+        string WireValue(string value) => oauth
+            ? "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("gateway:" + value))
+            : value;
+
+        IHost CreateHost()
+        {
+            var builder = Host.CreateApplicationBuilder();
+            builder.Configuration.AddInMemoryCollection(settings);
+            Register(builder.Services, builder.Configuration, directory);
+            return builder.Build();
+        }
+
+        async Task SendAsync(IHost host)
+        {
+            using var client = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(EdgeIngestAuthentication.ClientName);
+            using var response = await client.PostAsync(server.Urls.Single() + "/ingest", null);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        }
+    }
+
+    [TestMethod]
+    public async Task SendTimeTransportGuardRecordsSanitizedError()
+    {
+        using var directory = new TestDirectory();
+        directory.WriteSecret(Secret);
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(Settings("http://127.0.0.1:1"));
+        Register(builder.Services, builder.Configuration, directory);
+        builder.Services.AddHttpClient(EdgeIngestAuthentication.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new UnexpectedRequest());
+        builder.Services.AddHttpClient(EdgeIngestAuthentication.TokenClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new UnexpectedRequest());
+
+        using var host = builder.Build();
+        await host.StartAsync();
+        using var client = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(EdgeIngestAuthentication.ClientName);
+        var failure = await Assert.ThrowsExactlyAsync<HttpRequestException>(() =>
+            client.PostAsync("http://fixture.invalid/ingest", null));
+        var diagnostics = host.Services.GetRequiredService<EdgeIngestTokenProvider>().GetDiagnostics();
+        Assert.AreEqual("insecure_ingest_endpoint", diagnostics.LastErrorCategory);
+        Assert.AreEqual("unavailable", diagnostics.TokenState);
+        Assert.IsFalse(failure.Message.Contains("fixture.invalid", StringComparison.Ordinal));
+    }
+
+    private sealed class UnexpectedRequest : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Transport should not have been called.");
+    }
+
     [DllImport("libc", EntryPoint = "mkfifo")]
     private static extern int MkFifo([MarshalAs(UnmanagedType.LPUTF8Str)] string path, uint mode);
 
@@ -219,7 +311,8 @@ public sealed class EdgeIngestAuthenticationTests
     private static void Register(IServiceCollection services, IConfiguration configuration, TestDirectory directory)
     {
         services.Configure<EdgePathOptions>(paths => paths.SecretsDirectory = directory.Root.FullName);
-        services.AddHvoEdgeIngestAuthentication<EdgePathOptions>(configuration, "Test:ApiKeyFile", _ => "credential");
+        services.AddHvoEdgeIngestAuthentication<EdgePathOptions>(configuration, "Test:ApiKeyFile", _ => "credential",
+            _ => configuration["Edge:IngestAuth:TokenEndpoint"]);
     }
 
     private sealed class TestDirectory : IDisposable

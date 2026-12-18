@@ -21,6 +21,17 @@ public sealed class SmartShuntOutboxTests
     private static readonly DateTime RecordedAt = new(2026, 8, 12, 12, 0, 0, DateTimeKind.Utc);
 
     [TestMethod]
+    [DynamicData(nameof(GatewayOutboxAuthenticationTest.TransportCases), typeof(GatewayOutboxAuthenticationTest))]
+    public Task RegisteredGatewayValidatesIngestTransportAtStartup(string mode, string endpoint, bool allowHttp,
+        bool allowLoopback, string expectedError) =>
+        GatewayOutboxAuthenticationTest.VerifyStartupAsync(mode, endpoint, allowHttp, allowLoopback, expectedError,
+            "SmartShunt", "CentralIngestBaseEndpoint", builder =>
+            {
+                builder.Configuration["SmartShunt:Address"] = "AA:BB:CC:DD:EE:FF";
+                builder.Services.AddSmartShuntCollector(builder.Configuration);
+            });
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task RegisteredSenderAuthenticatesAgainstLoopback(bool oauth)

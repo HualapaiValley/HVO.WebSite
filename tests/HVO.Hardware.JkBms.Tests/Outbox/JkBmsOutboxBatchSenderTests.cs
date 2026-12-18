@@ -18,6 +18,24 @@ public sealed class JkBmsOutboxBatchSenderTests
     private static readonly DateTime RecordedAt = new(2026, 8, 11, 12, 0, 0, DateTimeKind.Utc);
 
     [TestMethod]
+    [DynamicData(nameof(GatewayOutboxAuthenticationTest.TransportCases), typeof(GatewayOutboxAuthenticationTest))]
+    public Task RegisteredGatewayValidatesIngestTransportAtStartup(string mode, string endpoint, bool allowHttp,
+        bool allowLoopback, string expectedError) =>
+        GatewayOutboxAuthenticationTest.VerifyStartupAsync(mode, endpoint, allowHttp, allowLoopback, expectedError,
+            "JkBms", "CentralIngestEndpoint", builder => builder.Services.AddJkBmsCollector(builder.Configuration));
+
+    [TestMethod]
+    [DataRow(401)]
+    [DataRow(403)]
+    public async Task ClientCredentialsAuthorizationFailureKeepsOutboxRecordRetryable(int ingestStatus)
+    {
+        await GatewayOutboxAuthenticationTest.VerifyAsync(true, "/api/v1/bms/readings",
+            Record(1, "AA:BB:CC:DD:EE:01", RecordedAt),
+            builder => builder.Services.AddJkBmsCollector(builder.Configuration),
+            origin => new JkBmsOptions { CentralIngestEndpoint = new Uri(origin, "/api/v1/bms/readings").AbsoluteUri }, ingestStatus);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task RegisteredSenderAuthenticatesAgainstLoopback(bool oauth)

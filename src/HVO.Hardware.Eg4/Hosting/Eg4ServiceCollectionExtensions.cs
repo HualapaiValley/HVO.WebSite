@@ -54,7 +54,8 @@ public static class Eg4ServiceCollectionExtensions
         }
 
         services.AddHvoEdgeIngestAuthentication<Eg4Options>(configuration,
-            "Eg4:CentralApiKeySecret", static options => options.CentralApiKeySecret);
+            "Eg4:CentralApiKeySecret", static options => options.CentralApiKeySecret,
+            static options => options.CentralIngestEndpoint);
         services.AddHostedService<Eg4CollectorInitializer>();
         services.AddScoped<IEg4PowerOutboxWriter, PowerOutboxWriter>();
         services.AddSingleton<IEdgeOutboxBatchSender, Eg4OutboxBatchSender>();

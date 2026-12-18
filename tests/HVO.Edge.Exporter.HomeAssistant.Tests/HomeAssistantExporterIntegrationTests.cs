@@ -53,7 +53,8 @@ public sealed class HomeAssistantExporterIntegrationTests
         await File.WriteAllTextAsync(Path.Combine(directory, options.Value.CentralApiKeySecret), "integration-test-key");
         hostBuilder.Services.Configure<EdgePathOptions>(paths => paths.SecretsDirectory = directory);
         hostBuilder.Services.AddHvoEdgeIngestAuthentication<HomeAssistantExporterOptions>(hostBuilder.Configuration,
-            "HomeAssistant:Exporter:CentralApiKeySecret", static settings => settings.CentralApiKeySecret);
+            "HomeAssistant:Exporter:CentralApiKeySecret", static settings => settings.CentralApiKeySecret,
+            static settings => settings.CentralIngestEndpoint);
         hostBuilder.Services.AddSingleton<IOptions<HomeAssistantExporterOptions>>(options);
         hostBuilder.Services.AddSingleton(new HomeAssistantExporterCredential
         {

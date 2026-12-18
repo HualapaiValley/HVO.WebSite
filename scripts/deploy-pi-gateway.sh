@@ -154,6 +154,29 @@ compose_dir_for_target() {
 	esac
 }
 
+check_ingest_secret() {
+	local gateway="$1" config="$2" secrets="$3" collector_section="$4"
+	local mode reference path
+	mode="$(jq -er '(if .Edge.IngestAuth.Mode == null then "ApiKey" else .Edge.IngestAuth.Mode end) | ascii_downcase' "${config}")" ||
+		fail "${gateway} Edge:IngestAuth:Mode must be ApiKey or ClientCredentials."
+	case "${mode}" in
+		apikey)
+			reference="$(jq -er --arg section "${collector_section}" '(if .[$section].CentralApiKeySecret == null then "central-ingest-api-key" else .[$section].CentralApiKeySecret end) | strings' "${config}")" ||
+				fail "${gateway} central API key filename is invalid."
+			;;
+		clientcredentials)
+			reference="$(jq -er '.Edge.IngestAuth.ClientSecretFile | strings' "${config}")" ||
+				fail "${gateway} Edge:IngestAuth:ClientSecretFile is required."
+			;;
+		*) fail "${gateway} Edge:IngestAuth:Mode must be ApiKey or ClientCredentials." ;;
+	esac
+	[[ "${reference}" =~ [^[:space:]] && "${reference}" != */* && "${reference}" != . && "${reference}" != .. ]] ||
+		fail "${gateway} ingest credential must be a filename in the secrets directory."
+	path="${secrets}/${reference}"
+	[[ ! -L "${path}" && -f "${path}" && -s "${path}" ]] && grep -q '[^[:space:]]' -- "${path}" ||
+		fail "${gateway} selected ingest credential must be a nonempty regular file in the secrets directory."
+}
+
 preflight_smartshunt_contract() {
 	local env_file="${1}"
 	local compose_dir="${2}"
@@ -178,7 +201,8 @@ preflight_smartshunt_contract() {
 	secrets_setting="$(read_env_value "${env_file}" SMARTSHUNT_SECRETS_DIRECTORY)"
 	secrets_path="${secrets_setting:-./secrets}"
 	[[ "${secrets_path}" = /* ]] || secrets_path="${repo_root}/${compose_dir}/${secrets_path#./}"
-	for secret_name in diagnostics-api-key central-ingest-api-key; do [[ -s "${secrets_path}/${secret_name}" ]] || fail "SmartShunt required secret file is missing or empty: ${secret_name}"; done
+	[[ -s "${secrets_path}/diagnostics-api-key" ]] || fail "SmartShunt required secret file is missing or empty: diagnostics-api-key"
+	check_ingest_secret SmartShunt "${config_path}" "${secrets_path}" SmartShunt
 	if jq -e '.HomeAssistant.Mqtt.Enabled == true' "${config_path}" >/dev/null; then
 		for secret_name in mqtt-username mqtt-password; do [[ -s "${secrets_path}/${secret_name}" ]] || fail "SmartShunt required MQTT secret file is missing or empty: ${secret_name}"; done
 	fi
@@ -240,9 +264,8 @@ preflight_davis_contract() {
 	secrets_setting="$(read_env_value "${env_file}" DAVIS_SECRETS_DIRECTORY)"
 	secrets_path="${secrets_setting:-./secrets}"
 	[[ "${secrets_path}" = /* ]] || secrets_path="${repo_root}/${compose_dir}/${secrets_path#./}"
-	for secret_name in diagnostics-api-key central-ingest-api-key; do
-		[[ -s "${secrets_path}/${secret_name}" ]] || fail "Davis required secret file is missing or empty: ${secret_name}"
-	done
+	[[ -s "${secrets_path}/diagnostics-api-key" ]] || fail "Davis required secret file is missing or empty: diagnostics-api-key"
+	check_ingest_secret Davis "${config_path}" "${secrets_path}" Station
 	if jq -e '.HomeAssistant.Mqtt.Enabled == true' "${config_path}" >/dev/null; then
 		for secret_name in mqtt-username mqtt-password; do
 			[[ -s "${secrets_path}/${secret_name}" ]] || fail "Davis required MQTT secret file is missing or empty: ${secret_name}"
@@ -335,7 +358,8 @@ deploy_target() {
 		eg4_secrets_setting="$(read_env_value "${env_file}" EG4_SECRETS_DIRECTORY)"
 		eg4_secrets_path="${eg4_secrets_setting:-./secrets}"
 		[[ "${eg4_secrets_path}" = /* ]] || eg4_secrets_path="${repo_root}/${compose_dir}/${eg4_secrets_path#./}"
-		for secret_name in diagnostics-api-key central-ingest-api-key mqtt-username mqtt-password; do
+		check_ingest_secret EG4 "${eg4_config_path}" "${eg4_secrets_path}" Eg4
+		for secret_name in diagnostics-api-key mqtt-username mqtt-password; do
 			[[ -s "${eg4_secrets_path}/${secret_name}" ]] || fail "EG4 required secret file is missing or empty: ${secret_name}"
 		done
 		eg4_remote_config="$(read_env_value "${env_file}" EG4_REMOTE_CONFIG_FILE)"
@@ -371,9 +395,8 @@ deploy_target() {
 		jkbms_secrets_setting="$(read_env_value "${env_file}" JKBMS_SECRETS_DIRECTORY)"
 		jkbms_secrets_path="${jkbms_secrets_setting:-./secrets}"
 		[[ "${jkbms_secrets_path}" = /* ]] || jkbms_secrets_path="${repo_root}/${compose_dir}/${jkbms_secrets_path#./}"
-		for secret_name in diagnostics-api-key central-ingest-api-key; do
-			[[ -s "${jkbms_secrets_path}/${secret_name}" ]] || fail "JK BMS required secret file is missing or empty: ${secret_name}"
-		done
+		[[ -s "${jkbms_secrets_path}/diagnostics-api-key" ]] || fail "JK BMS required secret file is missing or empty: diagnostics-api-key"
+		check_ingest_secret "JK BMS" "${jkbms_config_path}" "${jkbms_secrets_path}" JkBms
 		if jq -e '.HomeAssistant.Mqtt.Enabled == true' "${jkbms_config_path}" >/dev/null; then
 			for secret_name in mqtt-username mqtt-password; do
 				[[ -s "${jkbms_secrets_path}/${secret_name}" ]] || fail "JK BMS required MQTT secret file is missing or empty: ${secret_name}"

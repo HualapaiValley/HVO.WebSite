@@ -13,7 +13,8 @@ public static class EdgeIngestAuthentication
     internal const string TokenClientName = "HvoEdgeIngestToken";
 
     public static IServiceCollection AddHvoEdgeIngestAuthentication<TOptions>(
-        this IServiceCollection services, IConfiguration configuration, string apiKeyFileSetting, Func<TOptions, string> getApiKeyFile)
+        this IServiceCollection services, IConfiguration configuration, string apiKeyFileSetting,
+        Func<TOptions, string> getApiKeyFile, Func<TOptions, string?> getIngestEndpoint)
         where TOptions : class
     {
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
@@ -32,7 +33,7 @@ public static class EdgeIngestAuthentication
 
             if (options.Mode.Equals("ApiKey", StringComparison.OrdinalIgnoreCase))
             {
-                options.Secret = secrets.ReadRequired(getApiKeyFile(legacy.Value), apiKeyFileSetting);
+                options.Snapshot = new(options, secrets.ReadRequired(getApiKeyFile(legacy.Value), apiKeyFileSetting));
                 return;
             }
 
@@ -40,10 +41,12 @@ public static class EdgeIngestAuthentication
                 throw new InvalidOperationException("Edge:IngestAuth:Mode must be ApiKey or ClientCredentials.");
             if (!Uri.TryCreate(options.TokenEndpoint, UriKind.Absolute, out var endpoint)
                 || !endpoint.IsWellFormedOriginalString()
-                || !(endpoint.Scheme == Uri.UriSchemeHttps
-                    || options.AllowInsecureTokenEndpoint && endpoint.Scheme == Uri.UriSchemeHttp && endpoint.IsLoopback)
+                || !AllowsBearerTransport(endpoint, options.AllowInsecureTokenEndpoint)
                 || endpoint.UserInfo.Length > 0 || endpoint.Query.Length > 0 || endpoint.Fragment.Length > 0)
                 throw new InvalidOperationException("Edge:IngestAuth:TokenEndpoint requires HTTPS or explicit loopback HTTP.");
+            if (!Uri.TryCreate(getIngestEndpoint(legacy.Value), UriKind.Absolute, out var ingestEndpoint)
+                || !AllowsBearerTransport(ingestEndpoint, options.AllowInsecureTokenEndpoint))
+                throw new InvalidOperationException("The central ingest endpoint requires HTTPS or explicit loopback HTTP in ClientCredentials mode (Edge:IngestAuth:AllowInsecureTokenEndpoint).");
             if (string.IsNullOrWhiteSpace(options.ClientId))
                 throw new InvalidOperationException("Edge:IngestAuth:ClientId is required.");
             if (options.TimeoutSeconds is < 1 or > 60)
@@ -51,15 +54,17 @@ public static class EdgeIngestAuthentication
             if (options.Scopes.Any(scope => string.IsNullOrWhiteSpace(scope) || scope.Any(char.IsWhiteSpace)))
                 throw new InvalidOperationException("Edge:IngestAuth:Scopes entries must be individual scope names.");
 
-            options.UseClientCredentials = true;
-            options.Secret = secrets.ReadRequired(options.ClientSecretFile, section + ":ClientSecretFile");
+            options.Snapshot = new(options, secrets.ReadRequired(options.ClientSecretFile, section + ":ClientSecretFile"), endpoint);
         }).ValidateOnStart();
 
+        // ValidateOnStart initializes this same monitor entry. All consumers use
+        // the immutable snapshot, so first use does not configure options again.
+        services.TryAddSingleton(provider => provider.GetRequiredService<IOptionsMonitor<EdgeIngestAuthOptions>>().CurrentValue.Snapshot);
         services.TryAddSingleton<EdgeIngestTokenProvider>();
         services.AddTransient<EdgeIngestAuthenticationHandler>();
         services.AddHttpClient(TokenClientName, (provider, client) =>
         {
-            client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<EdgeIngestAuthOptions>>().Value.TimeoutSeconds);
+            client.Timeout = provider.GetRequiredService<EdgeIngestAuthSnapshot>().Timeout;
             client.MaxResponseContentBufferSize = 64 * 1024;
         }).ConfigurePrimaryHttpMessageHandler(CreateTransport).RemoveAllLoggers();
 
@@ -70,6 +75,10 @@ public static class EdgeIngestAuthentication
             .AddStandardResilienceHandler();
         return services;
     }
+
+    internal static bool AllowsBearerTransport(Uri endpoint, bool allowLoopbackHttp) =>
+        endpoint.IsAbsoluteUri && (endpoint.Scheme == Uri.UriSchemeHttps
+            || allowLoopbackHttp && endpoint.Scheme == Uri.UriSchemeHttp && endpoint.IsLoopback);
 
     private static SocketsHttpHandler CreateTransport() => new() { AllowAutoRedirect = false, UseCookies = false };
 }
@@ -86,6 +95,18 @@ internal sealed class EdgeIngestAuthOptions
     public string? Resource { get; set; }
     public int TimeoutSeconds { get; set; } = 10;
 
-    internal bool UseClientCredentials { get; set; }
-    internal string Secret { get; set; } = "";
+    internal EdgeIngestAuthSnapshot Snapshot { get; set; } = null!;
+}
+
+internal sealed class EdgeIngestAuthSnapshot(EdgeIngestAuthOptions options, string secret, Uri? tokenEndpoint = null)
+{
+    public bool UseClientCredentials => TokenEndpoint is not null;
+    public Uri? TokenEndpoint { get; } = tokenEndpoint;
+    public bool AllowLoopbackHttp { get; } = options.AllowInsecureTokenEndpoint;
+    public string ClientId { get; } = options.ClientId;
+    public string Secret { get; } = secret;
+    public string Scope { get; } = string.Join(' ', options.Scopes);
+    public string? Audience { get; } = options.Audience;
+    public string? Resource { get; } = options.Resource;
+    public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(options.TimeoutSeconds);
 }

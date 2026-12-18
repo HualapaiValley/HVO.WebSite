@@ -19,7 +19,8 @@ internal static class HomeAssistantExporterRegistration
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<HomeAssistantExporterOptions>, HomeAssistantExporterOptionsValidator>());
         services.AddHvoEdgeIngestAuthentication<HomeAssistantExporterOptions>(configuration,
-            "HomeAssistant:Exporter:CentralApiKeySecret", static options => options.CentralApiKeySecret);
+            "HomeAssistant:Exporter:CentralApiKeySecret", static options => options.CentralApiKeySecret,
+            static options => options.CentralIngestEndpoint);
         services.AddSingleton<HomeAssistantExporterCredential>();
         services.AddHostedService<HomeAssistantExporterInitializer>();
         services.AddSingleton<HomeAssistantExporterState>();

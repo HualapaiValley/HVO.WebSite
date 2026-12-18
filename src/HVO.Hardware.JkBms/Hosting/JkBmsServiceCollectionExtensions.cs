@@ -30,7 +30,8 @@ public static class JkBmsServiceCollectionExtensions
         services.AddSingleton<IBluetoothAdapterCoordinator, BluetoothAdapterCoordinator>();
         services.AddSingleton<IBmsTransportFactory, JkBmsBluetoothTransportFactory>();
         services.AddHvoEdgeIngestAuthentication<JkBmsOptions>(configuration,
-            "JkBms:CentralApiKeySecret", static options => options.CentralApiKeySecret);
+            "JkBms:CentralApiKeySecret", static options => options.CentralApiKeySecret,
+            static options => options.CentralIngestEndpoint);
         services.AddSingleton<JkBmsSettingsPasswordCredentials>();
         services.AddHostedService<JkBmsCollectorInitializer>();
         services.AddScoped<IBmsOutboxWriter, BmsOutboxWriter>();

@@ -3,10 +3,13 @@ using HVO.Hardware.DavisVantagePro2.Hosting;
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
+using HVO.Edge.Contracts;
 using HVO.Edge.Contracts.Weather;
+using HVO.Edge.Hosting;
 using HVO.Edge.Outbox;
 using HVO.Hardware.DavisVantagePro2.Configuration;
 using HVO.Hardware.DavisVantagePro2.Outbox;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace HVO.Hardware.DavisVantagePro2.Tests.Outbox;
@@ -14,6 +17,21 @@ namespace HVO.Hardware.DavisVantagePro2.Tests.Outbox;
 [TestClass]
 public sealed class DavisOutboxBatchSenderTests
 {
+    [TestMethod]
+    [DynamicData(nameof(GatewayOutboxAuthenticationTest.TransportCases), typeof(GatewayOutboxAuthenticationTest))]
+    public Task RegisteredGatewayValidatesIngestTransportAtStartup(string mode, string endpoint, bool allowHttp,
+        bool allowLoopback, string expectedError) =>
+        GatewayOutboxAuthenticationTest.VerifyStartupAsync(mode, endpoint, allowHttp, allowLoopback, expectedError,
+            "Station", "CentralIngestBaseEndpoint", builder =>
+            {
+                builder.Configuration["Station:Host"] = "station.invalid";
+                builder.Configuration["Station:StationId"] = "fixture";
+                builder.Configuration["Station:LegacyArchiveConsoleUtcOffsetHours"] = "0";
+                builder.Services.AddSingleton(new EdgeRuntimeIdentity("fixture", "1", "fixture", "davis",
+                    "fixture", GatewayDomain.Weather, "fixture", "fixture", null, "Testing", "fixture", "fixture"));
+                builder.Services.AddDavisCollector(builder.Configuration);
+            });
+
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]

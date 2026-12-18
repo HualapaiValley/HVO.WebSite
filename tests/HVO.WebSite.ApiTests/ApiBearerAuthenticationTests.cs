@@ -184,7 +184,7 @@ public sealed class ApiBearerAuthenticationTests
     {
         await using var issuer = await TestIssuer.StartAsync();
         using var factory = issuer.CreateWebsite();
-        var reservedId = Guid.NewGuid();
+        var reservedId = Guid.Parse("7f22801f-2a7c-4de4-b078-e3395b07520c");
         if (bound)
             factory.Configuration["ApiBearer:LegacySourceOwners:service-account-gateway"] = reservedId.ToString();
         using var client = CreateClient(factory);
@@ -269,6 +269,58 @@ public sealed class ApiBearerAuthenticationTests
     }
 
     [TestMethod]
+    [DataRow("service-account-bad", "raw-malformed-value", false)]
+    [DataRow("service-account-bad", "raw-malformed-value", true)]
+    [DataRow("service-account-bad", " ", false)]
+    [DataRow("service-account-bad", "00000000-0000-0000-0000-000000000000", false)]
+    [DataRow(" ", "7f22801f-2a7c-4de4-b078-e3395b07520c", false)]
+    public void InvalidLegacySourceBindingFailsStartupWithoutEchoingValue(string subject, string value, bool includeValid)
+    {
+        using var factory = new IngestTrustTestFactory();
+        factory.Configuration["ApiBearer:Enabled"] = "true";
+        factory.Configuration["ApiBearer:Authority"] = "https://fixture.invalid";
+        factory.Configuration["ApiBearer:ValidAudience"] = Audience;
+        factory.Configuration["ApiBearer:LegacySourceOwners:" + subject] = value;
+        if (includeValid)
+            factory.Configuration["ApiBearer:LegacySourceOwners:valid-subject"] = "7f22801f-2a7c-4de4-b078-e3395b07520c";
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => factory.CreateClient());
+        StringAssert.Contains(failure.Message, "ApiBearer:LegacySourceOwners");
+        if (!string.IsNullOrWhiteSpace(value))
+            Assert.IsFalse(failure.ToString().Contains(value, StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("   ")]
+    public async Task ArrayOnlyAudienceAcceptsJwtWithBlankComposePlaceholder(string placeholder)
+    {
+        await using var issuer = await TestIssuer.StartAsync();
+        using var factory = issuer.CreateWebsite();
+        factory.Configuration["ApiBearer:ValidAudience"] = placeholder;
+        using var client = CreateClient(factory);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", issuer.Sign(new() { ["scope"] = "read:power" }));
+        using var response = await client.GetAsync(PowerRead);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("  ")]
+    [DataRow("hvo-website-test")]
+    public void InvalidArrayAudienceFailsDuringHostStartup(string invalidAudience)
+    {
+        using var factory = new IngestTrustTestFactory();
+        factory.Configuration["ApiBearer:Enabled"] = "true";
+        factory.Configuration["ApiBearer:Authority"] = "https://fixture.invalid";
+        factory.Configuration["ApiBearer:ValidAudience"] = "";
+        factory.Configuration["ApiBearer:ValidAudiences:0"] = Audience;
+        factory.Configuration["ApiBearer:ValidAudiences:1"] = invalidAudience;
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => factory.CreateClient());
+        StringAssert.Contains(failure.Message, "ApiBearer");
+    }
+
+    [TestMethod]
     public async Task EdgeClientFetchesRsaJwtAndPostsToWebsiteOverLoopback()
     {
         await using var issuer = await TestIssuer.StartAsync();
@@ -291,7 +343,7 @@ public sealed class ApiBearerAuthenticationTests
             }).Build();
             var services = new ServiceCollection();
             services.Configure<EdgePathOptions>(paths => paths.SecretsDirectory = directory.FullName);
-            services.AddHvoEdgeIngestAuthentication<EdgePathOptions>(configuration, "unused", _ => "unused");
+            services.AddHvoEdgeIngestAuthentication<EdgePathOptions>(configuration, "unused", _ => "unused", _ => website.AbsoluteUri);
             await using var provider = services.BuildServiceProvider();
             using var gateway = provider.GetRequiredService<IHttpClientFactory>().CreateClient(EdgeIngestAuthentication.ClientName);
             using var response = await gateway.PostAsJsonAsync(new Uri(website, "/api/v1/weather/raw"),

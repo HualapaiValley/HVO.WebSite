@@ -26,6 +26,24 @@ public sealed class Eg4PowerOutboxTests
     private static readonly DateTime RecordedAt = new(2026, 8, 9, 19, 0, 0, DateTimeKind.Utc);
 
     [TestMethod]
+    [DynamicData(nameof(GatewayOutboxAuthenticationTest.TransportCases), typeof(GatewayOutboxAuthenticationTest))]
+    public Task RegisteredGatewayValidatesIngestTransportAtStartup(string mode, string endpoint, bool allowHttp,
+        bool allowLoopback, string expectedError) =>
+        GatewayOutboxAuthenticationTest.VerifyStartupAsync(mode, endpoint, allowHttp, allowLoopback, expectedError,
+            "Eg4", "CentralIngestEndpoint", builder => builder.Services.AddEg4Collector(builder.Configuration, builder.Environment));
+
+    [TestMethod]
+    [DataRow(401)]
+    [DataRow(403)]
+    public async Task ClientCredentialsAuthorizationFailureKeepsOutboxRecordRetryable(int ingestStatus)
+    {
+        await GatewayOutboxAuthenticationTest.VerifyAsync(true, "/api/v1/power/readings",
+            Record(Bundle() with { MpptDetail = null, InverterDetail = null }),
+            builder => builder.Services.AddEg4Collector(builder.Configuration, builder.Environment),
+            origin => new Eg4Options { CentralIngestEndpoint = origin.AbsoluteUri }, ingestStatus);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task RegisteredSenderAuthenticatesAgainstLoopback(bool oauth)

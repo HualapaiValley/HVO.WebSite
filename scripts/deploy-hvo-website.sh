@@ -102,11 +102,17 @@ up_args=(up -d --wait --wait-timeout 120)
 seen_env_names=()
 
 warn_shell_env_overrides "${compose_file}"
+local_override="${repo_root}/deploy/hvo-docker/docker-compose.override.yml"
+if [[ -e "${local_override}" || -L "${local_override}" ]]; then
+	[[ -f "${local_override}" && -r "${local_override}" ]] || fail "Local Compose override must be a readable file."
+	warn_shell_env_overrides "${local_override}"
+	compose_args+=(-f "${local_override}")
+fi
 
 if [[ -n "${image_tag}" ]]; then
 	printf 'Image tag: %s\n' "${image_tag}"
 	IMAGE_NAME="registry.hualapaivalleyobservatory.org/hvo-website:${image_tag}"
-	tmp_compose="$(mktemp /tmp/hvo-website-override.XXXXXX.yml)"
+	tmp_compose="$(mktemp "${TMPDIR:-/tmp}"/hvo-website-override.XXXXXX.yml)"
 	cat > "${tmp_compose}" <<YML
 services:
   hvo-website:
@@ -114,7 +120,7 @@ services:
     build: !reset null
 YML
 	compose_args+=(-f "${tmp_compose}")
-	trap "rm -f ${tmp_compose}" EXIT
+	trap 'rm -f -- "${tmp_compose}"' EXIT
 elif [[ "${build_images}" == true ]]; then
 	printf 'Building image locally.\n'
 	up_args+=(--build)

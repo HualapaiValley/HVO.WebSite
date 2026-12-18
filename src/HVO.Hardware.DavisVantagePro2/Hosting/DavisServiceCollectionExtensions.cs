@@ -62,7 +62,8 @@ public static class DavisServiceCollectionExtensions
         services.AddScoped<DavisOutboxWriter>();
         services.AddScoped<IDavisOutboxWriter>(provider => provider.GetRequiredService<DavisOutboxWriter>());
         services.AddHvoEdgeIngestAuthentication<StationOptions>(configuration,
-            "Station:CentralApiKeySecret", static options => options.CentralApiKeySecret);
+            "Station:CentralApiKeySecret", static options => options.CentralApiKeySecret,
+            static options => options.CentralIngestBaseEndpoint);
         services.AddHostedService<DavisCollectorInitializer>();
         services.AddSingleton<IEdgeOutboxBatchSender, DavisOutboxBatchSender>();
         services.AddHostedService<DavisRetryRequeueWorker>();

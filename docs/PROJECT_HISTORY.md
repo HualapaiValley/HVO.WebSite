@@ -9,7 +9,9 @@ Keycloak access-token validation to the website API and a shared
 client-credentials HTTP handler to the five gateway outboxes. Static keys
 continue to work during migration, and existing linked owners are enabled
 by default. Transitional subject bindings preserve source reservations during
-per-gateway cutover. ARM64 and isolated Keycloak rehearsal precede deployment.
+per-gateway cutover. The website rollout helper layers local source bindings
+over the base Compose file, and the Pi helper validates the selected ingest
+credential before sync. ARM64 and isolated Keycloak rehearsal precede deployment.
 See the [Phase 2 configuration](development/keycloak-m2m.md).
 
 ## 2026-12-17 — Website Phase 1 Keycloak authentication

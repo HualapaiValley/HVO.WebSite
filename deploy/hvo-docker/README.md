@@ -147,6 +147,12 @@ checkpoint are satisfied, select an image that is already present on the target:
 ./tools/verify-website-data-protection.sh hvo-docker
 ```
 
+The helper automatically layers a local `deploy/hvo-docker/docker-compose.override.yml`
+over the base Compose file when present. Use its `services.hvo-website.environment`
+mapping for [legacy source bindings](../../docs/development/keycloak-m2m.md#keycloak-service-account-configuration)
+and indexed API audiences. The file stays local and the helper applies the
+generated `--tag` image override last.
+
 `--tag` sets an image override and removes the build definition; the script
 does not explicitly pull that tag. Without `--tag`, it builds unless `--no-build`
 is selected. The base Compose has a build definition but no explicit image

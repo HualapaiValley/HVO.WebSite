@@ -17,6 +17,24 @@ public sealed class HomeAssistantOutboxBatchSenderTests
     };
 
     [TestMethod]
+    [DynamicData(nameof(GatewayOutboxAuthenticationTest.TransportCases), typeof(GatewayOutboxAuthenticationTest))]
+    public Task RegisteredGatewayValidatesIngestTransportAtStartup(string mode, string endpoint, bool allowHttp,
+        bool allowLoopback, string expectedError) =>
+        GatewayOutboxAuthenticationTest.VerifyStartupAsync(mode, endpoint, allowHttp, allowLoopback, expectedError,
+            "HomeAssistant:Exporter", "CentralIngestEndpoint", builder => builder.Services.AddHomeAssistantExporter(builder.Configuration));
+
+    [TestMethod]
+    [DataRow(401)]
+    [DataRow(403)]
+    public async Task ClientCredentialsAuthorizationFailureKeepsOutboxRecordRetryable(int ingestStatus)
+    {
+        await GatewayOutboxAuthenticationTest.VerifyAsync(true, "/api/v1/power/readings",
+            Record(1, HomeAssistantExportContract.PowerReading, new { sourceId = "kasa:1", loadPowerW = 10 }),
+            builder => builder.Services.AddHomeAssistantExporter(builder.Configuration),
+            origin => new HomeAssistantExporterOptions { CentralIngestEndpoint = origin.AbsoluteUri }, ingestStatus);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task RegisteredSenderAuthenticatesAgainstLoopback(bool oauth)

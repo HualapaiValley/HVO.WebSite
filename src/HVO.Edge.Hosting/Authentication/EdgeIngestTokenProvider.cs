@@ -5,12 +5,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HVO.Edge.Contracts;
-using Microsoft.Extensions.Options;
 
 namespace HVO.Edge.Hosting.Authentication;
 
 internal sealed class EdgeIngestTokenProvider(
-    IHttpClientFactory clients, IOptions<EdgeIngestAuthOptions> configured, TimeProvider clock) : IDisposable
+    IHttpClientFactory clients, EdgeIngestAuthSnapshot options, TimeProvider clock) : IDisposable
 {
     private readonly SemaphoreSlim _refresh = new(1);
     private CachedToken? _cached;
@@ -29,7 +28,7 @@ internal sealed class EdgeIngestTokenProvider(
             if (cached is not null)
                 return cached;
 
-            var token = await FetchAsync(configured.Value, cancellationToken);
+            var token = await FetchAsync(cancellationToken);
             Volatile.Write(ref _lastError, null);
             Volatile.Write(ref _cached, token);
             return token;
@@ -44,12 +43,14 @@ internal sealed class EdgeIngestTokenProvider(
     {
         // A late response for an old token cannot invalidate its replacement.
         if (ReferenceEquals(Interlocked.CompareExchange(ref _cached, null, token), token))
-            Volatile.Write(ref _lastError, "ingest_unauthorized");
+            ReportDeliveryError("ingest_unauthorized");
     }
+
+    public void ReportDeliveryError(string category) => Volatile.Write(ref _lastError, category);
 
     public GatewayIngestAuthDiagnostics GetDiagnostics()
     {
-        if (!configured.Value.UseClientCredentials)
+        if (!options.UseClientCredentials)
             return new("ApiKey", null, null);
 
         var cached = Volatile.Read(ref _cached);
@@ -65,11 +66,11 @@ internal sealed class EdgeIngestTokenProvider(
         return cached is not null && clock.GetElapsedTime(cached.AcquiredAt) < cached.RefreshAfter ? cached : null;
     }
 
-    private async Task<CachedToken> FetchAsync(EdgeIngestAuthOptions options, CancellationToken cancellationToken)
+    private async Task<CachedToken> FetchAsync(CancellationToken cancellationToken)
     {
         var form = new Dictionary<string, string> { ["grant_type"] = "client_credentials" };
-        if (options.Scopes.Length > 0)
-            form["scope"] = string.Join(' ', options.Scopes);
+        if (options.Scope.Length > 0)
+            form["scope"] = options.Scope;
         if (!string.IsNullOrWhiteSpace(options.Audience))
             form["audience"] = options.Audience;
         if (!string.IsNullOrWhiteSpace(options.Resource))
