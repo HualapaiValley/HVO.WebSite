@@ -18,7 +18,23 @@ OWNER_ID = "7f22801f-2a7c-4de4-b078-e3395b07520c"
 class PiIngestPreflightTests(unittest.TestCase):
     def check_gateway(self, gateway):
         prefix = gateway.upper()
-        for variant in ("default", "oauth-only", "missing", "empty", "blank", "directory", "symlink", "traversal"):
+        collector = {"davis": "Station", "eg4": "Eg4", "jkbms": "JkBms", "smartshunt": "SmartShunt"}[gateway]
+        oauth_override = ' / ignored comment\r\n edge__ingestauth__mode = "cLiEnTcReDeNtIaLs" '
+        static_override = " EDGE__ingestauth__MODE = aPiKeY"
+        runtime_cases = {
+            "runtime-oauth-missing": ("ApiKey", oauth_override, "static"),
+            "runtime-oauth-only": ("ApiKey", oauth_override, "oauth"),
+            "runtime-static-missing": ("ClientCredentials", static_override, "oauth"),
+            "runtime-static-only": ("ClientCredentials", static_override, "static"),
+            "runtime-empty-mode": ("ApiKey", 'edge__ingestauth__mode=""', "static"),
+            "runtime-single-quotes": ("ApiKey", "edge__ingestauth__mode='ApiKey'", "static"),
+            "runtime-inline-comment": ("ApiKey", "edge__ingestauth__mode=ApiKey # literal", "static"),
+            "runtime-duplicate-mode": ("ApiKey", "edge__ingestauth__mode=ApiKey\nEDGE__INGESTAUTH__MODE=ApiKey", "static"),
+            "runtime-oauth-filename": ("ClientCredentials", f"eDgE__IngestAuth__ClientSecretFile={SECRET}", "oauth"),
+            "runtime-static-filename": ("ApiKey", f"{collector}__CentralApiKeySecret={SECRET}", "static"),
+        }
+        json_cases = ("default", "oauth-only", "missing", "empty", "blank", "directory", "symlink", "traversal")
+        for variant in (*json_cases, *runtime_cases):
             with self.subTest(variant=variant), tempfile.TemporaryDirectory(prefix="pi-ingest-auth-") as scratch:
                 root = Path(scratch)
                 config_path = root / "gateway.json"
@@ -26,10 +42,19 @@ class PiIngestPreflightTests(unittest.TestCase):
                 config["Edge"].pop("IngestAuth", None)
                 if gateway == "smartshunt":
                     config["SmartShunt"]["Address"] = "AA:BB:CC:DD:EE:FF"
+                static_name = "central-ingest-api-key"
+                runtime_settings = ""
+                if variant in runtime_cases:
+                    json_mode, runtime_settings, mounted_credential = runtime_cases[variant]
+                    config[collector].pop("CentralApiKeySecret")
+                    config[collector]["centralAPIkeySECRET"] = static_name = "mounted-static"
+                else:
+                    json_mode = "clientcredentials"
+                    mounted_credential = "oauth" if variant == "oauth-only" else "static"
                 if variant != "default":
-                    config["Edge"]["IngestAuth"] = {
-                        "Mode": "clientcredentials",
-                        "ClientSecretFile": "../outside" if variant == "traversal" else "mounted-oauth",
+                    config["Edge"]["iNgEsTaUtH"] = {
+                        "mOdE": json_mode,
+                        "clientSECRETfile": "../outside" if variant == "traversal" else "mounted-oauth",
                     }
                 config_path.write_text(json.dumps(config))
 
@@ -42,13 +67,13 @@ class PiIngestPreflightTests(unittest.TestCase):
                     for device in config["JkBms"]["Devices"]:
                         if device["Enabled"] and device.get("SettingsPasswordSecret"):
                             (secrets / device["SettingsPasswordSecret"]).write_text("123456")
-                if variant != "oauth-only":
-                    (secrets / "central-ingest-api-key").write_text(SECRET)
+                if mounted_credential == "static":
+                    (secrets / static_name).write_text(SECRET)
                 oauth_secret = secrets / "mounted-oauth"
                 outside = root / "outside"
                 outside.write_text(SECRET)
-                if variant in ("oauth-only", "empty", "blank"):
-                    oauth_secret.write_text({"oauth-only": SECRET, "empty": "", "blank": " \n"}[variant])
+                if mounted_credential == "oauth" or variant in ("empty", "blank"):
+                    oauth_secret.write_text({"empty": "", "blank": " \n"}.get(variant, SECRET))
                 if variant == "directory":
                     oauth_secret.mkdir()
                 if variant == "symlink":
@@ -56,20 +81,24 @@ class PiIngestPreflightTests(unittest.TestCase):
 
                 remote = f"/home/fixture/{gateway}"
                 env_file = root / ".env"
+                execution_marker = root / "runtime-env-executed"
                 env_file.write_text(
                     f"{prefix}_CONFIG_FILE={config_path}\n{prefix}_SECRETS_DIRECTORY={secrets}\n"
                     f"{prefix}_REMOTE_CONFIG_FILE={remote}/gateway.json\n"
                     f"{prefix}_REMOTE_SECRETS_DIRECTORY={remote}/secrets\n"
                     f"{prefix}_REMOTE_RUNTIME_DIRECTORY={remote}/runtime\n"
                     "DAVIS_STATION_HOST=192.0.2.10\n"
+                    f"FIXTURE_LITERAL=$(touch {execution_marker})\n"
+                    f"{runtime_settings}\n"
                 )
                 result = subprocess.run(
                     ["bash", str(REPO / "scripts/deploy-pi-gateway.sh"), "--dry-run", "--context", "fixture", gateway],
                     env={"PATH": os.environ["PATH"], "HVO_PI_GATEWAY_ENV_FILE": str(env_file)},
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=15, check=False,
                 )
+                self.assertFalse(execution_marker.exists(), "Runtime settings were executed as shell code")
                 self.assertFalse(SECRET in result.stdout, "Deployment output disclosed a credential")
-                if variant in ("default", "oauth-only"):
+                if variant in ("default", "oauth-only", "runtime-oauth-only", "runtime-static-only"):
                     self.assertEqual(0, result.returncode, result.stdout)
                     self.assertIn("[dry-run] scp ", result.stdout)
                     self.assertIn("config --quiet", result.stdout)
@@ -78,7 +107,7 @@ class PiIngestPreflightTests(unittest.TestCase):
                     self.assertIn("ingest credential", result.stdout)
                     self.assertNotIn("[dry-run] ssh ", result.stdout)
                     self.assertNotIn("[dry-run] scp ", result.stdout)
-                    self.assertNotIn("config --quiet", result.stdout)
+                    self.assertNotIn("[dry-run] docker ", result.stdout)
 
     def test_davis_preflight(self):
         self.check_gateway("davis")

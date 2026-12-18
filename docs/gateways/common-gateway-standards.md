@@ -100,24 +100,27 @@ APIs may expose both the UTC instant and the display timezone metadata, for exam
 This table describes current source behavior, rather than a proposed uniform
 policy. HTTP success must also pass the sender's batch acknowledgement validation.
 
-| Sender | HTTP 401/403 | HTTP 408/429/5xx | Other unsuccessful HTTP | Invalid successful ACK | Explicit per-record rejection |
+| Sender | Final HTTP 401/403 | HTTP 408/429/5xx | Other unsuccessful HTTP | Invalid successful ACK | Explicit per-record rejection |
 |---|---|---|---|---|---|
 | [Davis](../../src/HVO.Hardware.DavisVantagePro2/Outbox/DavisOutboxBatchSender.cs) | Transient | Transient | Permanent | Transient | Permanent |
 | [SmartShunt](../../src/HVO.Hardware.VictronSmartShunt/Outbox/SmartShuntOutboxBatchSender.cs) | Transient | Transient | Permanent | Transient | Permanent |
-| [JK BMS](../../src/HVO.Hardware.JkBms/Outbox/JkBmsOutboxBatchSender.cs) | **Permanent** | Transient | Permanent | Transient | Permanent |
-| [EG4](../../src/HVO.Hardware.Eg4/Outbox/Eg4OutboxBatchSender.cs) | **Permanent** | Transient | Permanent | Transient | Permanent |
-| [HA exporter](../../src/HVO.Edge.Exporter.HomeAssistant/HomeAssistantOutboxBatchSender.cs), disabled in production | Permanent | Transient | Permanent | Transient | Permanent |
+| [JK BMS](../../src/HVO.Hardware.JkBms/Outbox/JkBmsOutboxBatchSender.cs) | Transient | Transient | Permanent | Transient | Permanent |
+| [EG4](../../src/HVO.Hardware.Eg4/Outbox/Eg4OutboxBatchSender.cs) | Transient | Transient | Permanent | Transient | Permanent |
+| [HA exporter](../../src/HVO.Edge.Exporter.HomeAssistant/HomeAssistantOutboxBatchSender.cs), disabled in production | Transient | Transient | Permanent | Transient | Permanent |
 
 Transport exceptions and request timeouts are transient; locally invalid payloads
 and unsupported payload contracts are permanent. Missing, duplicate or unknown
 per-record outcomes are scheduled for retry by the shared forwarder.
 
-After a Davis/SmartShunt credential correction, pending rows retry, and
-retry-exhausted rows return through periodic requeue. Correcting JK/EG4 credentials
-allows new observations to forward, but does **not** automatically requeue rows
-already dead-lettered as `Permanent`. Observe failure kinds and counts before
-claiming backlog recovery. Any desired alignment of these classifications needs
-a separate reviewed code issue and regression tests; #415 changes no sender policy.
+In `ClientCredentials` mode, a 401 triggers one immediate token refresh and
+request replay. A 403 goes directly to the sender's response handling. For both
+auth modes, all five senders classify a final 401 or 403 as transient. The outbox
+forwarder schedules retries with backoff, and periodic requeue returns
+`RetryExhausted` rows to `Pending`, so those rows can forward after a credential
+correction. Explicit per-record rejections in a batch acknowledgement and
+other permanent outcomes, such as HTTP 400 or 422, require operator action.
+Automatic requeue only selects `RetryExhausted` rows. Check failure kinds and
+counts when verifying backlog recovery.
 
 ### Retry Rules
 
