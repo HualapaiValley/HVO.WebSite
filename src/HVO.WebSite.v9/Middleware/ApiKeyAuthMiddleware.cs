@@ -1,3 +1,5 @@
+using HVO.Edge.Contracts;
+using HVO.WebSite.v9.Configuration;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,14 +12,13 @@ using Microsoft.Extensions.Caching.Memory;
 namespace HVO.WebSite.v9.Middleware;
 
 /// <summary>
-/// Authenticates requests that present an X-Api-Key header.
+/// Authenticates API requests that present an X-Api-Key header or a prefixed bearer key.
 /// The key is SHA-256 hashed and looked up in the v9.ApiKey table.
-/// A short-lived memory cache avoids a DB hit on every request.
+/// A short-lived memory cache retains claims. User keys require a current owner check.
 /// </summary>
 public class ApiKeyAuthMiddleware
 {
-    private const string ApiKeyHeader = "X-Api-Key";
-    private const string AuthScheme = "ApiKey";
+    internal const string AuthScheme = "ApiKey";
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
     private readonly RequestDelegate _next;
@@ -39,12 +40,28 @@ public class ApiKeyAuthMiddleware
 
     public async Task InvokeAsync(HttpContext context, HvoV9DbContext db)
     {
-        if (!context.Request.Headers.TryGetValue(ApiKeyHeader, out var rawKey) || string.IsNullOrWhiteSpace(rawKey))
+        if (ApiBearerAuthentication.SelectApiScheme(context) is null)
         {
-            if (RequiresApiKeyForProtectedApiEndpoint(context))
+            await _next(context);
+            return;
+        }
+
+        var headerKey = context.Request.Headers[GatewayApiKeyMatcher.HeaderName].ToString().Trim();
+        var bearer = ApiBearerAuthentication.GetBearerCredential(context.Request);
+        var prefixedBearer = bearer is not null && GatewayApiKeyMatcher.HasBearerPrefix(bearer);
+        var hasAuthorization = !string.IsNullOrWhiteSpace(context.Request.Headers.Authorization);
+        if (headerKey.Length > 0 && hasAuthorization)
+        {
+            await RejectAsync(context, "Present a single API credential.");
+            return;
+        }
+
+        var rawKey = prefixedBearer ? bearer! : headerKey;
+        if (rawKey.Length == 0)
+        {
+            if ((hasAuthorization || RequiresAuthentication(context)) && context.User.Identity?.IsAuthenticated != true)
             {
-                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                await context.Response.WriteAsync("Missing API key.");
+                await RejectAsync(context, "Missing or invalid API credential.");
                 return;
             }
 
@@ -52,12 +69,13 @@ public class ApiKeyAuthMiddleware
             return;
         }
 
-        var keyHash = HashKey(rawKey.ToString().Trim());
+        var keyHash = HashKey(rawKey);
         var cacheKey = $"apikey:{keyHash}";
 
         if (!_cache.TryGetValue(cacheKey, out CachedAuthentication? authentication)
             || authentication is null
-            || authentication.ValidUntil <= _timeProvider.GetUtcNow())
+            || authentication.ValidUntil <= _timeProvider.GetUtcNow()
+            || !await HasCurrentOwnerAsync(db, authentication.KeyId, authentication.OwnerId, context.RequestAborted))
         {
             authentication = await BuildAuthenticationAsync(db, keyHash, context.RequestAborted);
 
@@ -80,8 +98,7 @@ public class ApiKeyAuthMiddleware
             || authentication.ExpiresAt is { } expiry && expiry <= _timeProvider.GetUtcNow())
         {
             _logger.LogWarning("Invalid or inactive API key presented from {RemoteIp}", context.Connection.RemoteIpAddress);
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await context.Response.WriteAsync("Invalid or inactive API key.");
+            await RejectAsync(context, "Invalid or inactive API key.");
             return;
         }
 
@@ -91,7 +108,7 @@ public class ApiKeyAuthMiddleware
 
     private async Task<CachedAuthentication> BuildAuthenticationAsync(HvoV9DbContext db, string keyHash, CancellationToken ct)
     {
-        var apiKey = await db.ApiKeys
+        var apiKey = await db.ApiKeys.AsNoTracking()
             .Include(k => k.Claims)
             .Include(k => k.Owner)
             .FirstOrDefaultAsync(k => k.KeyHash == keyHash && k.IsActive, ct);
@@ -102,9 +119,18 @@ public class ApiKeyAuthMiddleware
             ? new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc))
             : null;
         if (apiKey is null || expiresAt is { } expiry && expiry <= now)
-            return new(null, expiresAt, now.AddSeconds(30));
+            return new(null, expiresAt, now.AddSeconds(30), null);
 
-        await UpdateLastUsedAsync(db, apiKey.Id, ct);
+        // Do not cache a disabled or orphaned User principal. A repaired association
+        // can authenticate on the next request.
+        if (apiKey.Type == ApiKeyType.User && (apiKey.OwnerId is null || apiKey.Owner?.IsEnabled != true))
+            return new(null, expiresAt, now, null);
+
+        await UpdateLastUsedAsync(db, apiKey, ct);
+
+        var ownerId = apiKey.Type == ApiKeyType.User ? apiKey.OwnerId : null;
+        if (!await HasCurrentOwnerAsync(db, apiKey.Id, ownerId, ct))
+            return new(null, expiresAt, now, null);
 
         var claims = new List<Claim>
         {
@@ -133,22 +159,41 @@ public class ApiKeyAuthMiddleware
         var validUntil = now.Add(CacheTtl);
         if (expiresAt is { } deadline && deadline < validUntil)
             validUntil = deadline;
-        return new(new ClaimsPrincipal(identity), expiresAt, validUntil);
+        return new(new ClaimsPrincipal(identity), expiresAt, validUntil, ownerId, apiKey.Id);
     }
 
-    private async Task UpdateLastUsedAsync(HvoV9DbContext db, Guid keyId, CancellationToken ct)
+    private static async Task<bool> HasCurrentOwnerAsync(HvoV9DbContext db, Guid keyId, Guid? ownerId, CancellationToken ct) =>
+        ownerId is null || await db.ApiKeys.AsNoTracking()
+            .AnyAsync(k => k.Id == keyId && k.IsActive && k.Type == ApiKeyType.User
+                && k.OwnerId == ownerId && k.Owner!.IsEnabled, ct);
+
+    private static Task RejectAsync(HttpContext context, string message)
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        context.Response.Headers.WWWAuthenticate = "Bearer";
+        return context.Response.WriteAsync(message, context.RequestAborted);
+    }
+
+    private async Task UpdateLastUsedAsync(HvoV9DbContext db, ApiKey apiKey, CancellationToken ct)
     {
         try
         {
             var now = _timeProvider.GetUtcNow().UtcDateTime;
-            await db.ApiKeys
-                .Where(k => k.Id == keyId)
-                .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, now), ct);
+            var keys = db.ApiKeys.Where(k => k.Id == apiKey.Id);
+            if (apiKey.Type == ApiKeyType.User)
+            {
+                // Keep the owner check in the update predicate in case it changed
+                // after the principal was loaded.
+                keys = keys.Where(k => k.IsActive && k.Type == ApiKeyType.User
+                    && k.OwnerId == apiKey.OwnerId && k.Owner!.IsEnabled);
+            }
+
+            await keys.ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, now), ct);
         }
         catch (Exception ex)
         {
             // Non-critical — don't fail the request
-            _logger.LogDebug(ex, "Failed to update LastUsedAt for API key {ApiKeyId}", keyId);
+            _logger.LogDebug(ex, "Failed to update LastUsedAt for API key {ApiKeyId}", apiKey.Id);
         }
     }
 
@@ -161,13 +206,12 @@ public class ApiKeyAuthMiddleware
     private sealed record CachedAuthentication(
         ClaimsPrincipal? Principal,
         DateTimeOffset? ExpiresAt,
-        DateTimeOffset ValidUntil);
+        DateTimeOffset ValidUntil,
+        Guid? OwnerId,
+        Guid KeyId = default);
 
-    private static bool RequiresApiKeyForProtectedApiEndpoint(HttpContext context)
+    private static bool RequiresAuthentication(HttpContext context)
     {
-        if (!context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
-            return false;
-
         var endpoint = context.GetEndpoint();
         return endpoint?.Metadata.GetMetadata<IAllowAnonymous>() is null
             && endpoint?.Metadata.GetOrderedMetadata<IAuthorizeData>().Count > 0;

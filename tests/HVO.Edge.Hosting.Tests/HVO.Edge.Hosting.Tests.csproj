@@ -22,4 +22,7 @@
     <ProjectReference Include="..\..\src\HVO.Edge.Hosting\HVO.Edge.Hosting.csproj" />
     <ProjectReference Include="..\HVO.Edge.Hosting.TestHost\HVO.Edge.Hosting.TestHost.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/LoopbackWebApplication.cs" />
+  </ItemGroup>
 </Project>

@@ -40,6 +40,10 @@ paths retain the shared Pi-directory deployment-helper semantics. The
 [complete variable and startup reference](../../pi-gateways/README.md#runtime-configuration-without-image-rebuilds)
 documents purpose, defaults and required values, including both image pins.
 
+The mounted gateway JSON defaults to outbound `ApiKey` mode. For a future
+service-account cutover, use the [Davis gateway JSON example](../../pi-gateways/davis/gateway.json.example)
+and the [Phase 2 auth configuration](../../../docs/development/keycloak-m2m.md).
+
 Under #466's candidate, Davis telemetry defaults to
 `OTEL_EXPORTER_OTLP_ENDPOINT=http://192.168.1.238:4318`,
 `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_SERVICE_NAME=hvo-davis`.

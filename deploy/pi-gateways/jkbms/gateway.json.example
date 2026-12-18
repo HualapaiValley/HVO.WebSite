@@ -1,5 +1,13 @@
 {
   "Edge": {
+    "IngestAuth": {
+      "Mode": "ApiKey",
+      "TokenEndpoint": "https://keycloak.example.invalid/realms/observatory/protocol/openid-connect/token",
+      "ClientId": "observatory-jkbms",
+      "ClientSecretFile": "keycloak-client-secret",
+      "Scopes": ["ingest:bms"],
+      "TimeoutSeconds": 10
+    },
     "Runtime": {
       "ServiceName": "hvo-jkbms",
       "GatewayId": "jkbms",

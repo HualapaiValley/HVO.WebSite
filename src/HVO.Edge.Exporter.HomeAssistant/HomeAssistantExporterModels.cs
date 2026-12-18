@@ -24,5 +24,4 @@ internal sealed record HomeAssistantOutboxPayload(
 internal sealed class HomeAssistantExporterCredential
 {
     public string? AccessToken { get; set; }
-    public string? CentralApiKey { get; set; }
 }

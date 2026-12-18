@@ -4,7 +4,7 @@ Active .NET 10 shared host library depending on [Contracts](../HVO.Edge.Contract
 and [Outbox](../HVO.Edge.Outbox/README.md), resilient HTTP, Serilog and OpenTelemetry.
 [AddHvoEdgeRuntime](EdgeWebApplicationBuilderExtensions.cs) composes identity,
 mounted configuration, startup secrets/auth, structured logging, telemetry,
-runtime initialization/outbox and named resilient HTTP. A gateway still owns
+runtime initialization and outbox. A gateway still owns
 device acquisition, sender mapping and its diagnostics snapshot provider.
 
 [Mounted configuration](Configuration/EdgeConfigurationBuilderExtensions.cs)
@@ -16,6 +16,11 @@ the file. [Edge:Paths](Configuration/EdgePathOptions.cs) defaults to config
 [Edge:Runtime](EdgeRuntimeOptions.cs) owns service/gateway/source/site/device
 identity and DiagnosticsApiKeySecret. Secret references resolve mounted files at
 startup; never place raw credentials in ordinary gateway JSON.
+
+[AddHvoEdgeIngestAuthentication](Authentication/EdgeIngestAuthentication.cs)
+adds the outbox's named resilient client. It applies the configured static key
+or obtains and caches an OAuth client-credentials token and refreshes it once
+on ingest 401. See [gateway auth configuration](../../docs/development/keycloak-m2m.md).
 
 [Endpoint mapping](Diagnostics/EdgeDiagnosticsEndpointRouteBuilderExtensions.cs)
 adds public process liveness and gateway snapshot health/readiness; critical

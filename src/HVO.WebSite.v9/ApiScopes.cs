@@ -1,7 +1,7 @@
 namespace HVO.WebSite.v9;
 
 /// <summary>
-/// Well-known scope claim values used by API key authorization policies.
+/// Well-known scope claim values used by API authorization policies.
 /// Assign these as ApiKeyClaim rows with ClaimType = "scope".
 /// </summary>
 public static class ApiScopes

@@ -49,8 +49,10 @@ central-delivery readiness.
 Missing or incorrect diagnostics credentials return **403**, as implemented by
 the [authorization filter](../src/HVO.Edge.Hosting/Diagnostics/EdgeDiagnosticsAuthorizationFilter.cs).
 The file named by `Edge:Runtime:DiagnosticsApiKeySecret` is distinct from
-`central-ingest-api-key`. Website ingest uses its own authentication/scope/source
-rules; do not infer those responses from local diagnostics. There is no shared
+`central-ingest-api-key` or the OAuth client secret file. Protected status shows
+the outbound auth mode, token state and last error category. Website ingest uses
+its own [authentication, scope and source rules](development/keycloak-m2m.md).
+There is no shared
 `/diagnostics/devices` route: devices are in `/diagnostics/status`.
 
 | Checked-in Pi Compose target | Probe | Interpretation |

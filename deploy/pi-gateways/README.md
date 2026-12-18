@@ -15,6 +15,19 @@ Practical default:
 
 ## API key source of truth
 
+All five outbox senders default to `Edge:IngestAuth:Mode=ApiKey`. Their existing
+central key filenames and `X-Api-Key` delivery remain supported. To switch one
+gateway, configure `ClientCredentials` in its mounted `gateway.json`, mount its
+service-account secret in the existing secrets directory, and select HTTPS
+central ingest. The gateway examples list the scopes appropriate for each sender.
+Before syncing SmartShunt, Davis, EG4 or JK BMS, `deploy-pi-gateway.sh`
+checks the selected credential in the local secrets directory. ApiKey mode
+checks the collector's `CentralApiKeySecret` (default `central-ingest-api-key`).
+ClientCredentials mode checks `Edge:IngestAuth:ClientSecretFile`. The selected
+file must be regular, nonblank and free of symlinks. Keep the gateway
+diagnostics key in its existing file. See the [Phase 2
+configuration and source-reservation binding](../../docs/development/keycloak-m2m.md).
+
 Gateway API keys should be stored in Azure Key Vault and loaded by the website at startup through its configured Key Vault provider.
 
 Required website secret names in `hvo-central-kv`:
@@ -85,15 +98,20 @@ materialization plan, followed by preflight. Never print values to verify them.
 
 | Target | Required mounted files / exceptions |
 |---|---|
-| Davis | `diagnostics-api-key` and `central-ingest-api-key`; `mqtt-username`/`mqtt-password` when MQTT is enabled; station-key/passcode files only for enabled external delivery as described below |
-| SmartShunt | `diagnostics-api-key` and `central-ingest-api-key`; MQTT pair when enabled |
-| JK BMS | Diagnostics/ingest pair; MQTT pair when enabled; each enabled device's configured six-digit settings-password file. The sync script's known-bank selection reads `gateway.json.example`; altered local device/file mappings require explicit materialization |
-| EG4 | Diagnostics/ingest pair and both MQTT files required by deploy preflight |
+| Davis | `diagnostics-api-key` and the mode-specific ingest file below. Include `mqtt-username`/`mqtt-password` when MQTT is enabled and station-key/passcode files for enabled external delivery as described below. |
+| SmartShunt | `diagnostics-api-key` and the mode-specific ingest file below. Include the MQTT pair when enabled. |
+| JK BMS | `diagnostics-api-key`, the mode-specific ingest file below, the MQTT pair when enabled, and each enabled device's configured six-digit settings-password file. The sync script's known-bank selection reads `gateway.json.example`. Altered local device/file mappings require explicit materialization. |
+| EG4 | `diagnostics-api-key`, the mode-specific ingest file below, and both MQTT files for deploy preflight. |
 | HA exporter template | Disabled, no production mappings/claims. Sync can materialize `home-assistant-token` and diagnostics, but deliberately does **not** materialize its ingest key; that requires approved exact website source claims. Token materialization alone does not authorize deployment |
 
-Diagnostics is configured by `Edge:Runtime:DiagnosticsApiKeySecret`; central
-ingest uses the separate `central-ingest-api-key`. Vault mappings are Davis
-`Seeding--DavisApiKey`/`Edge--Davis--DiagnosticsApiKey`, JK
+For all four Pi collectors, `ApiKey` uses `central-ingest-api-key` by default
+or the collector's configured `CentralApiKeySecret` filename. `ClientCredentials`
+uses the configured `Edge:IngestAuth:ClientSecretFile` in `gateway.json`, for
+example `keycloak-client-secret`. Use a separate approved materialization process
+for OAuth client secrets. The static sync helper provisions the ApiKey defaults
+and diagnostics from the existing vault mappings. Diagnostics is configured
+by `Edge:Runtime:DiagnosticsApiKeySecret`. The default ingest and diagnostics
+vault mappings are Davis `Seeding--DavisApiKey`/`Edge--Davis--DiagnosticsApiKey`, JK BMS
 `Seeding--BmsApiKey`/`Edge--JkBms--DiagnosticsApiKey`, EG4
 `Seeding--PowerApiKey`/`Edge--Eg4--DiagnosticsApiKey`, and SmartShunt
 `Seeding--SmartShuntApiKey`/`Edge--SmartShunt--DiagnosticsApiKey`.

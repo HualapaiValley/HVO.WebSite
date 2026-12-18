@@ -26,4 +26,8 @@
   <ItemGroup>
     <None Update="Fixtures/**/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/LoopbackWebApplication.cs" />
+    <Compile Include="../Shared/GatewayOutboxAuthenticationTest.cs" />
+  </ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 # Ingest ownership and proxy trust
 
-Every source-bearing POST uses the same source-authority check before persistence. A batch with any unauthorized valid source is denied in full. The authority is the API key's `source` claims, not a CloudEvents envelope's `source`. `scope` claims remain required independently.
+Every source-bearing POST uses the same source-authority check before persistence. A batch with any unauthorized valid source is denied in full. It checks the authenticated credential's `source` claims. The CloudEvents envelope adds no source authority. `scope` claims remain required independently.
 
 | Write shape | Identity checked |
 |---|---|
@@ -14,6 +14,12 @@ Every source-bearing POST uses the same source-authority check before persistenc
 The HTTP regression matrix discovers these POST actions, so an added route requires an explicit policy/test decision. BMS writes carry `DeviceAddress`, not `SourceId`/`StationId`; their existing device/scope contract is preserved.
 
 Source IDs are trimmed consistently for authorization and persistence; SmartShunt's existing payload validation instead requires an already-trimmed ID. `kasa:` and `govee:` prefixes (including case aliases), and `homeassistant-*` source systems, require an exact ordinal `source` claim. SmartShunt always requires that exact claim, even for otherwise unreserved sources. An active, unexpired claim on another key reserves a source across every write shape. SQL-side comparisons retain database collation equivalences and check trimmed/case aliases; these aliases never grant exact ownership. Unreserved legacy sources remain writable with the existing ingest scope. Multiple active keys claiming equivalent IDs cause conservative denial rather than allowing one claimant to overwrite another. Provision unique source owners and use the exact spelling from their claims.
+
+For a gateway transitioning to Keycloak, a server-configured subject binding
+lets a JWT use its own gateway's existing static key reservation. Every source
+in the request must match the token's issuer-controlled source grants exactly.
+Other active keys still reserve their sources. [Phase 2 service account
+configuration](keycloak-m2m.md)
 
 Both credential expiry and source reservation use the injected `TimeProvider`. UTC `ExpiresAt` is an inclusive hard boundary: at expiry the credential is rejected and its reservation is no longer active. Authentication caches are clipped to that boundary; nonexpiring positive credentials recheck within five minutes, and negative lookups within thirty seconds. Revocation and changes to cached key claims retain that bounded five-minute delay; absolute credential expiry does not.
 

@@ -139,21 +139,22 @@ namespace HVO.WebSite.v9
             ConfigureForwardedHeaders(services, configuration);
 
             services.AddOidcAuthentication();
+            services.AddApiBearerAuthentication();
 
             // Add API key scope policies and Keycloak client role policies.
             services.AddAuthorization(options =>
             {
-                options.AddPolicy("WeatherIngest", p => p.RequireClaim("scope", ApiScopes.WeatherIngest));
-                options.AddPolicy("ImageIngest", p => p.RequireClaim("scope", ApiScopes.ImageIngest));
-                options.AddPolicy("PowerIngest", p => p.RequireClaim("scope", ApiScopes.PowerIngest));
-                options.AddPolicy("BmsIngest", p => p.RequireClaim("scope", ApiScopes.BmsIngest));
-                options.AddPolicy("PowerRead", p => p.RequireClaim("scope", ApiScopes.PowerRead, ApiScopes.ApiRead));
+                options.AddPolicy("WeatherIngest", p => p.RequireAuthenticatedUser().RequireClaim("scope", ApiScopes.WeatherIngest));
+                options.AddPolicy("ImageIngest", p => p.RequireAuthenticatedUser().RequireClaim("scope", ApiScopes.ImageIngest));
+                options.AddPolicy("PowerIngest", p => p.RequireAuthenticatedUser().RequireClaim("scope", ApiScopes.PowerIngest));
+                options.AddPolicy("BmsIngest", p => p.RequireAuthenticatedUser().RequireClaim("scope", ApiScopes.BmsIngest));
+                options.AddPolicy("PowerRead", p => p.RequireAuthenticatedUser().RequireClaim("scope", ApiScopes.PowerRead, ApiScopes.ApiRead));
                 options.AddPolicy("PowerStatusView", p => p.RequireAssertion(context =>
                     context.User.IsInRole(AppRoles.User)
                     || context.User.IsInRole(AppRoles.Admin)
                     || context.User.HasClaim("scope", ApiScopes.PowerRead)
                     || context.User.HasClaim("scope", ApiScopes.ApiRead)));
-                options.AddPolicy("WeatherRead", p => p.RequireClaim("scope", ApiScopes.WeatherRead, ApiScopes.ApiRead));
+                options.AddPolicy("WeatherRead", p => p.RequireAuthenticatedUser().RequireClaim("scope", ApiScopes.WeatherRead, ApiScopes.ApiRead));
                 options.AddPolicy("AdminOnly", p => p.RequireRole(AppRoles.Admin));
                 options.AddPolicy("UserOrAdmin", p => p.RequireRole(AppRoles.User, AppRoles.Admin));
             });

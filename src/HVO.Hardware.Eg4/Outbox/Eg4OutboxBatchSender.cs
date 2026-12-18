@@ -1,3 +1,4 @@
+using HVO.Edge.Hosting.Authentication;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,7 +11,6 @@ namespace HVO.Hardware.Eg4.Outbox;
 
 internal sealed class Eg4OutboxBatchSender(
     IHttpClientFactory clientFactory,
-    Eg4CentralIngestCredential credential,
     IOptions<Eg4Options> options) : IEdgeOutboxBatchSender
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -75,9 +75,9 @@ internal sealed class Eg4OutboxBatchSender(
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(options.Value.CentralIngestEndpoint!), endpoint));
-            request.Headers.Add("X-Api-Key", credential.ApiKey);
             request.Content = JsonContent.Create(items.Select(static item => item.Payload).ToArray(), options: JsonOptions);
-            using var response = await clientFactory.CreateClient("HvoEdge").SendAsync(request, cancellationToken);
+            using var client = clientFactory.CreateClient(EdgeIngestAuthentication.ClientName);
+            using var response = await client.SendAsync(request, cancellationToken);
             var status = Classify(response.StatusCode);
             if (status != EdgeOutboxSendStatus.Sent)
             {
@@ -170,7 +170,8 @@ internal sealed class Eg4OutboxBatchSender(
         var code = (int)statusCode;
         if (code is >= 200 and < 300)
             return EdgeOutboxSendStatus.Sent;
-        if (statusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || code >= 500)
+        if (statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+            or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || code >= 500)
             return EdgeOutboxSendStatus.TransientFailure;
         return EdgeOutboxSendStatus.PermanentFailure;
     }

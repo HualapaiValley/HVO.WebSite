@@ -1,5 +1,5 @@
+using HVO.Edge.Hosting.Authentication;
 using HVO.Edge.Contracts;
-using HVO.Edge.Hosting.Configuration;
 using HVO.Edge.Hosting.Diagnostics;
 using HVO.Edge.Outbox;
 using HVO.Hardware.VictronSmartShunt.Configuration;
@@ -20,7 +20,9 @@ public static class SmartShuntServiceCollectionExtensions
         services.AddOptions<SmartShuntOptions>().Bind(configuration.GetSection(SmartShuntOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton<IValidateOptions<SmartShuntOptions>, SmartShuntOptionsValidator>();
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<SmartShuntCentralIngestCredential>();
+        services.AddHvoEdgeIngestAuthentication<SmartShuntOptions>(configuration,
+            "SmartShunt:CentralApiKeySecret", static options => options.CentralApiKeySecret,
+            static options => options.CentralIngestBaseEndpoint);
         services.AddHostedService<SmartShuntCollectorInitializer>();
         services.AddScoped<ISmartShuntOutboxWriter, SmartShuntOutboxWriter>();
         services.AddSingleton<IEdgeOutboxBatchSender, SmartShuntOutboxBatchSender>();
@@ -46,13 +48,12 @@ public static class SmartShuntServiceCollectionExtensions
     }
 }
 
-internal sealed class SmartShuntCollectorInitializer(IOptions<SmartShuntOptions> options, IOptions<EdgeOutboxOptions> outbox, SecretFileResolver secrets, SmartShuntCentralIngestCredential credential) : IHostedLifecycleService
+internal sealed class SmartShuntCollectorInitializer(IOptions<EdgeOutboxOptions> outbox) : IHostedLifecycleService
 {
     public Task StartingAsync(CancellationToken cancellationToken)
     {
         if (outbox.Value.PayloadType != EdgePayloadTypes.SmartShuntObservation || outbox.Value.PayloadVersion != "1")
             throw new InvalidOperationException("SmartShunt requires com.hvo.smartshunt.observation.v1 payloads.");
-        credential.ApiKey = secrets.ReadRequired(options.Value.CentralApiKeySecret, "SmartShunt:CentralApiKeySecret");
         return Task.CompletedTask;
     }
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;

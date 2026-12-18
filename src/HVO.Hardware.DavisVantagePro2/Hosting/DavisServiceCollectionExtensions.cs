@@ -1,3 +1,4 @@
+using HVO.Edge.Hosting.Authentication;
 using HVO.Edge.Contracts;
 using HVO.Edge.Hosting.Configuration;
 using HVO.Edge.Hosting.Diagnostics;
@@ -60,7 +61,9 @@ public static class DavisServiceCollectionExtensions
         services.AddSingleton<IDavisArchiveCursorStore>(provider => provider.GetRequiredService<DavisArchiveCursorStore>());
         services.AddScoped<DavisOutboxWriter>();
         services.AddScoped<IDavisOutboxWriter>(provider => provider.GetRequiredService<DavisOutboxWriter>());
-        services.AddSingleton<DavisCentralIngestCredential>();
+        services.AddHvoEdgeIngestAuthentication<StationOptions>(configuration,
+            "Station:CentralApiKeySecret", static options => options.CentralApiKeySecret,
+            static options => options.CentralIngestBaseEndpoint);
         services.AddHostedService<DavisCollectorInitializer>();
         services.AddSingleton<IEdgeOutboxBatchSender, DavisOutboxBatchSender>();
         services.AddHostedService<DavisRetryRequeueWorker>();
@@ -142,10 +145,7 @@ internal sealed class CwopInitializer(
 }
 
 internal sealed class DavisCollectorInitializer(
-    IOptions<StationOptions> stationOptions,
-    IOptions<EdgeOutboxOptions> outboxOptions,
-    SecretFileResolver secretResolver,
-    DavisCentralIngestCredential credential) : IHostedLifecycleService
+    IOptions<EdgeOutboxOptions> outboxOptions) : IHostedLifecycleService
 {
     public Task StartingAsync(CancellationToken cancellationToken)
     {
@@ -153,7 +153,6 @@ internal sealed class DavisCollectorInitializer(
         if (!payloadTypes.SetEquals([EdgePayloadTypes.WeatherRaw, EdgePayloadTypes.WeatherArchive])
             || outboxOptions.Value.PayloadVersion != "1")
             throw new InvalidOperationException("Davis requires live and archive v1 outbox payload types.");
-        credential.ApiKey = secretResolver.ReadRequired(stationOptions.Value.CentralApiKeySecret, "Station:CentralApiKeySecret");
         return Task.CompletedTask;
     }
 

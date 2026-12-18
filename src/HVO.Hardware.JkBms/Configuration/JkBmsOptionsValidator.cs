@@ -16,8 +16,6 @@ public sealed class JkBmsOptionsValidator : IValidateOptions<JkBmsOptions>
             failures.Add("JkBms:CentralIngestEndpoint must be an absolute HTTP(S) URI without credentials, query, or fragment.");
         else if (ingest.Scheme != "https" && !options.AllowInsecureCentralIngest)
             failures.Add("JkBms:CentralIngestEndpoint must use HTTPS unless insecure ingest is explicitly enabled for testing.");
-        if (string.IsNullOrWhiteSpace(options.CentralApiKeySecret))
-            failures.Add("JkBms:CentralApiKeySecret is required.");
         if (!IsAdapterName(options.HciAdapter))
             failures.Add("JkBms:HciAdapter must use the BlueZ hci<number> format.");
 

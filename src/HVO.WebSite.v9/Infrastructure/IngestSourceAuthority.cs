@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using HVO.DataModels.Data;
+using HVO.WebSite.v9.Configuration;
+using HVO.WebSite.v9.Middleware;
 using Microsoft.EntityFrameworkCore;
 
 namespace HVO.WebSite.v9.Infrastructure;
@@ -17,7 +19,6 @@ internal static class IngestSourceAuthority
         bool requireExactOwner = false)
     {
         var claims = principal.FindAll(SourceClaimType).Select(static claim => claim.Value).ToHashSet(StringComparer.Ordinal);
-        Guid.TryParse(principal.FindFirst("api_key_id")?.Value, out var keyId);
         var now = clock.GetUtcNow().UtcDateTime;
         var requested = sources.Where(static source => !string.IsNullOrWhiteSpace(source.SourceId))
             .Select(static source => (SourceId: source.SourceId!.Trim(), SourceSystem: source.SourceSystem?.Trim()))
@@ -29,6 +30,16 @@ internal static class IngestSourceAuthority
                 || source.SourceSystem?.StartsWith("homeassistant-", StringComparison.OrdinalIgnoreCase) == true;
             if ((requireExactOwner || reserved) && !claims.Contains(source.SourceId)) return false;
         }
+
+        var identity = principal.Identity as ClaimsIdentity;
+        var ownerId = identity?.AuthenticationType switch
+        {
+            ApiKeyAuthMiddleware.AuthScheme => identity.FindFirst("api_key_id")?.Value,
+            ApiBearerAuthentication.Scheme when requested.All(source => claims.Contains(source.SourceId)) =>
+                identity.FindFirst(ApiBearerAuthentication.LegacySourceOwnerClaim)?.Value,
+            _ => null
+        };
+        Guid.TryParse(ownerId, out var keyId);
 
         // Database-side equality retains its actual collation (including accent
         // equivalences). Case folding additionally protects provider-independent

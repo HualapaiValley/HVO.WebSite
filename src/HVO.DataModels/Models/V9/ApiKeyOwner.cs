@@ -22,6 +22,8 @@ public class ApiKeyOwner
     [MaxLength(256)]
     public string? Email { get; set; }
 
+    public bool IsEnabled { get; set; } = true;
+
     public DateTime CreatedAt { get; set; }
 
     public ICollection<ApiKey> ApiKeys { get; set; } = [];
