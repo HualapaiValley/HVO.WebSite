@@ -78,7 +78,7 @@ public sealed class JkBmsOutboxBatchSenderTests
 
     [TestMethod]
     [DataRow(HttpStatusCode.BadRequest, EdgeOutboxSendStatus.PermanentFailure)]
-    [DataRow(HttpStatusCode.Unauthorized, EdgeOutboxSendStatus.PermanentFailure)]
+    [DataRow(HttpStatusCode.Unauthorized, EdgeOutboxSendStatus.TransientFailure)]
     [DataRow(HttpStatusCode.TooManyRequests, EdgeOutboxSendStatus.TransientFailure)]
     [DataRow(HttpStatusCode.ServiceUnavailable, EdgeOutboxSendStatus.TransientFailure)]
     public async Task SendAsync_ClassifiesCentralFailures(HttpStatusCode code, EdgeOutboxSendStatus expected)

@@ -35,7 +35,9 @@ public sealed class ApiKeyOwnerMigrationTests
 
         // The old owner stays enabled while the key moves to a disabled owner.
         // A warm lookup must check the current key-to-owner association.
-        userKey.Owner = new ApiKeyOwner { Id = Guid.NewGuid(), SubjectId = "disabled-fixture-owner", IsEnabled = false };
+        var disabledOwner = new ApiKeyOwner { Id = Guid.NewGuid(), SubjectId = "disabled-fixture-owner", IsEnabled = false };
+        db.ApiKeyOwners.Add(disabledOwner);
+        userKey.Owner = disabledOwner;
         await db.SaveChangesAsync();
         await AssertStatusAsync(disableClient, "hvo_fixture-user", HttpStatusCode.Unauthorized);
         Assert.AreEqual(validUse, await LastUsedAsync());

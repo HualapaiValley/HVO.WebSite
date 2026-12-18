@@ -112,7 +112,7 @@ public sealed class Eg4PowerOutboxTests
 
     [TestMethod]
     [DataRow(HttpStatusCode.BadRequest, EdgeOutboxSendStatus.PermanentFailure)]
-    [DataRow(HttpStatusCode.Unauthorized, EdgeOutboxSendStatus.PermanentFailure)]
+    [DataRow(HttpStatusCode.Unauthorized, EdgeOutboxSendStatus.TransientFailure)]
     [DataRow(HttpStatusCode.TooManyRequests, EdgeOutboxSendStatus.TransientFailure)]
     [DataRow(HttpStatusCode.ServiceUnavailable, EdgeOutboxSendStatus.TransientFailure)]
     public async Task Sender_ClassifiesCentralFailures(HttpStatusCode status, EdgeOutboxSendStatus expected)
