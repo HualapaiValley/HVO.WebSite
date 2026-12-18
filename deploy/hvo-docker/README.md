@@ -94,6 +94,13 @@ Never dump the env file, rendered Compose environment or key-ring XML.
 
 ## Safe configuration checks
 
+Phase 2 API bearer authentication is opt-in. Set `ApiBearer__Enabled=true`,
+`ApiBearer__Authority` to the exact realm issuer, and `ApiBearer__ValidAudience`
+to the dedicated API audience. The website obtains signing keys through
+discovery and JWKS. Existing `X-Api-Key` clients continue to work. The browser
+client and secret file remain configured through `Oidc__*`. See the [service-account
+scopes and transitional source bindings](../../docs/development/keycloak-m2m.md).
+
 Shell environment overrides `--env-file` during Compose interpolation. Remove
 unintended exports; the deploy helper warns about them. `config --quiet` proves
 syntax/interpolation validity, not the expected effective values. Inspect only

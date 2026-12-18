@@ -1,3 +1,4 @@
+using HVO.Edge.Hosting.Authentication;
 using HVO.Edge.Contracts;
 using HVO.Edge.Hosting.Configuration;
 using HVO.Edge.Hosting.Diagnostics;
@@ -28,7 +29,8 @@ public static class JkBmsServiceCollectionExtensions
 
         services.AddSingleton<IBluetoothAdapterCoordinator, BluetoothAdapterCoordinator>();
         services.AddSingleton<IBmsTransportFactory, JkBmsBluetoothTransportFactory>();
-        services.AddSingleton<JkBmsCentralIngestCredential>();
+        services.AddHvoEdgeIngestAuthentication<JkBmsOptions>(configuration,
+            "JkBms:CentralApiKeySecret", static options => options.CentralApiKeySecret);
         services.AddSingleton<JkBmsSettingsPasswordCredentials>();
         services.AddHostedService<JkBmsCollectorInitializer>();
         services.AddScoped<IBmsOutboxWriter, BmsOutboxWriter>();
@@ -70,7 +72,6 @@ internal sealed class JkBmsCollectorInitializer(
     IOptions<JkBmsOptions> options,
     IOptions<EdgeOutboxOptions> outboxOptions,
     SecretFileResolver secretResolver,
-    JkBmsCentralIngestCredential credential,
     JkBmsSettingsPasswordCredentials settingsPasswordCredentials) : IHostedLifecycleService
 {
     public Task StartingAsync(CancellationToken cancellationToken)
@@ -78,7 +79,6 @@ internal sealed class JkBmsCollectorInitializer(
         if (outboxOptions.Value.PayloadType != EdgePayloadTypes.BmsReading
             || outboxOptions.Value.PayloadVersion != "1")
             throw new InvalidOperationException("JK BMS requires Outbox:PayloadType com.hvo.bms.reading.v1 and PayloadVersion 1.");
-        credential.ApiKey = secretResolver.ReadRequired(options.Value.CentralApiKeySecret, "JkBms:CentralApiKeySecret");
         foreach (var device in options.Value.Devices.Where(static device =>
                      device.Enabled && !string.IsNullOrWhiteSpace(device.SettingsPasswordSecret)))
         {

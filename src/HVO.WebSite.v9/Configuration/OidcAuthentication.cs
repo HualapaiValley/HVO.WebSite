@@ -18,12 +18,13 @@ internal static class OidcAuthentication
             options.DefaultScheme = CookieScheme;
             options.DefaultChallengeScheme = OidcScheme;
         })
-        .AddCookie(CookieScheme)
+        .AddCookie(CookieScheme, options => options.ForwardDefaultSelector = ApiBearerAuthentication.SelectApiScheme)
         .AddOpenIdConnect(OidcScheme, _ => { });
 
         services.AddOptions<OpenIdConnectOptions>(OidcScheme).Configure<IConfiguration>((options, configuration) =>
         {
             var settings = OidcSettings.Load(configuration);
+            options.ForwardDefaultSelector = ApiBearerAuthentication.SelectApiScheme;
             options.Authority = settings.Authority;
             options.MetadataAddress = string.IsNullOrWhiteSpace(settings.MetadataAddress) ? null : settings.MetadataAddress;
             options.ClientId = settings.ClientId;

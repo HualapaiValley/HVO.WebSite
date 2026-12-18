@@ -1,3 +1,5 @@
+using HVO.TestSupport;
+using HVO.Hardware.VictronSmartShunt.Hosting;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -17,6 +19,17 @@ namespace HVO.Hardware.VictronSmartShunt.Tests.Outbox;
 public sealed class SmartShuntOutboxTests
 {
     private static readonly DateTime RecordedAt = new(2026, 8, 12, 12, 0, 0, DateTimeKind.Utc);
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RegisteredSenderAuthenticatesAgainstLoopback(bool oauth)
+    {
+        await GatewayOutboxAuthenticationTest.VerifyAsync(oauth, "/api/v1/power/smartshunt-observations/batch",
+            Record(),
+            builder => builder.Services.AddSmartShuntCollector(builder.Configuration),
+            origin => new SmartShuntOptions { CentralIngestBaseEndpoint = origin.AbsoluteUri });
+    }
 
     [TestMethod]
     public async Task Writer_PersistsOneTypedBundleAndDeduplicates()
@@ -100,7 +113,7 @@ public sealed class SmartShuntOutboxTests
         finally { try { File.Delete(path); } catch (IOException) { } }
     }
 
-    private static SmartShuntOutboxBatchSender Sender(StubHandler handler) => new(new Factory(handler), new SmartShuntCentralIngestCredential { ApiKey = "key" }, Options.Create(new SmartShuntOptions { CentralIngestBaseEndpoint = "https://central.test/" }));
+    private static SmartShuntOutboxBatchSender Sender(StubHandler handler) => new(new Factory(handler), Options.Create(new SmartShuntOptions { CentralIngestBaseEndpoint = "https://central.test/" }));
     private static SmartShuntObservationPayload Bundle() => new(new() { SourceId = "source", SourceSystem = "victron-smartshunt", DeviceId = "device", RecordedAtUtc = RecordedAt, BatteryVoltageV = 50, BatteryCurrentA = -5, BatteryPowerW = -250, BatteryStateOfChargePercent = 80 }, new() { SourceId = "source", SourceSystem = "victron-smartshunt", DeviceId = "device", RecordedAtUtc = RecordedAt, ConsumedAh = -25, RemainingMinutes = 90 });
     private static EdgeOutboxRecord Record() => new() { Id = 1, SourceId = "source", DeviceId = "device", RecordedAtUtc = RecordedAt, PayloadType = EdgePayloadTypes.SmartShuntObservation, PayloadVersion = "1", PayloadJson = JsonSerializer.Serialize(Bundle(), JsonSerializerOptions.Web) };
     private sealed class Factory(StubHandler handler) : IHttpClientFactory { public HttpClient CreateClient(string name) => new(handler, false); }

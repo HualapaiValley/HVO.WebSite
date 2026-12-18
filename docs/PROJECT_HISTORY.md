@@ -2,6 +2,16 @@
 
 Decision-oriented context; release notes belong in the [root changelog](../CHANGELOG.md). Keep entries short, dated and source-backed. Complete prior sessions, including hardware measurements, private-GATT research and June model experiments, are preserved in the [source archive](archive/2026-10-04-project-history-source.md); observation dates not recorded there remain unknown.
 
+## 2026-12-18 — Website Phase 2 Keycloak authentication
+
+[#513](https://github.com/HualapaiValley/HVO.WebSite/issues/513) adds opt-in
+Keycloak access-token validation to the website API and a shared
+client-credentials HTTP handler to the five gateway outboxes. Static keys
+continue to work during migration, and existing linked owners are enabled
+by default. Transitional subject bindings preserve source reservations during
+per-gateway cutover. ARM64 and isolated Keycloak rehearsal precede deployment.
+See the [Phase 2 configuration](development/keycloak-m2m.md).
+
 ## 2026-12-17 — Website Phase 1 Keycloak authentication
 
 [#510](https://github.com/HualapaiValley/HVO.WebSite/issues/510) moves interactive

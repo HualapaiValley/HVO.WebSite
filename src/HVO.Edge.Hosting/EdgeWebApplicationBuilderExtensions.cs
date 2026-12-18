@@ -47,8 +47,6 @@ public static class EdgeWebApplicationBuilderExtensions
 
         builder.Services.AddHvoEdgeTelemetry(identity, builder.Configuration);
         builder.Services.AddHvoEdgeOutbox(builder.Configuration);
-        builder.Services.AddHttpClient("HvoEdge")
-            .AddStandardResilienceHandler();
         return identity;
     }
 }

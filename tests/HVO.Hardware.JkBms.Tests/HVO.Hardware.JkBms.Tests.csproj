@@ -23,4 +23,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\HVO.Hardware.JkBms\HVO.Hardware.JkBms.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/LoopbackWebApplication.cs" />
+    <Compile Include="../Shared/GatewayOutboxAuthenticationTest.cs" />
+  </ItemGroup>
 </Project>

@@ -81,6 +81,7 @@ public class ApiKeyMiddlewareTests
     private static DefaultHttpContext BuildContext(string? apiKeyHeader = null)
     {
         var ctx = new DefaultHttpContext();
+        ctx.Request.Path = "/api/test";
         ctx.Response.Body = new MemoryStream(); // writable body for response writes
         if (apiKeyHeader is not null)
             ctx.Request.Headers["X-Api-Key"] = apiKeyHeader;
@@ -258,7 +259,9 @@ public class ApiKeyMiddlewareTests
     }
 
     [TestMethod]
-    public async Task InvokeAsync_IncludesOwnerClaims_ForUserTypeKey()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task InvokeAsync_IncludesOwnerClaims_ForUserTypeKey(bool bearer)
     {
         await using var db = CreateDbContext(nameof(InvokeAsync_IncludesOwnerClaims_ForUserTypeKey));
 
@@ -271,10 +274,12 @@ public class ApiKeyMiddlewareTests
             CreatedAt = DateTime.UtcNow
         };
 
-        await SeedKeyAsync(db, "user-key", type: ApiKeyType.User, owner: owner);
+        await SeedKeyAsync(db, "hvo_user-key", type: ApiKeyType.User, owner: owner);
 
         var (middleware, _) = BuildMiddleware();
-        var ctx = BuildContext("user-key");
+        var ctx = BuildContext(bearer ? null : "hvo_user-key");
+        if (bearer)
+            ctx.Request.Headers.Authorization = "Bearer hvo_user-key";
 
         await middleware.InvokeAsync(ctx, db);
 

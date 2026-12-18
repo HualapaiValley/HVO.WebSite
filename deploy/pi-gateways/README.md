@@ -15,6 +15,14 @@ Practical default:
 
 ## API key source of truth
 
+All five outbox senders default to `Edge:IngestAuth:Mode=ApiKey`. Their existing
+central key filenames and `X-Api-Key` delivery remain supported. To switch one
+gateway, configure `ClientCredentials` in its mounted `gateway.json`, mount its
+service-account secret in the existing secrets directory, and select HTTPS
+central ingest. The gateway examples list the scopes appropriate for each sender.
+Keep the gateway diagnostics key in its existing file. See the [Phase 2
+configuration and source-reservation binding](../../docs/development/keycloak-m2m.md).
+
 Gateway API keys should be stored in Azure Key Vault and loaded by the website at startup through its configured Key Vault provider.
 
 Required website secret names in `hvo-central-kv`:

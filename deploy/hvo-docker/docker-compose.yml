@@ -30,6 +30,11 @@ services:
       Oidc__Authority: "${Oidc__Authority:-https://auth.hualapaivalleyobservatory.org/realms/hvo}"
       Oidc__ClientId: "${Oidc__ClientId:-hvo-website}"
       Oidc__ClientSecretFile: /run/secrets/hvo_website_oidc_client_secret
+      ApiBearer__Enabled: "${ApiBearer__Enabled:-false}"
+      ApiBearer__Authority: "${ApiBearer__Authority:-}"
+      ApiBearer__MetadataAddress: "${ApiBearer__MetadataAddress:-}"
+      ApiBearer__RequireHttpsMetadata: "${ApiBearer__RequireHttpsMetadata:-true}"
+      ApiBearer__ValidAudience: "${ApiBearer__ValidAudience:-}"
       ForwardedHeaders__AllowedHosts__0: "${HVO_WEBSITE_EXTERNAL_HOST:-www.hualapaivalleyobservatory.org}"
       ForwardedHeaders__KnownProxies__0: "${ForwardedHeaders__KnownProxies__0:-}"
       ForwardedHeaders__KnownNetworks__0: "${ForwardedHeaders__KnownNetworks__0:-}"

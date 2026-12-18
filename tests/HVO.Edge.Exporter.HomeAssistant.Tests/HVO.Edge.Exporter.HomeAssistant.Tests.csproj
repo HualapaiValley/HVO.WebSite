@@ -19,4 +19,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\HVO.Edge.Exporter.HomeAssistant\HVO.Edge.Exporter.HomeAssistant.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/LoopbackWebApplication.cs" />
+    <Compile Include="../Shared/GatewayOutboxAuthenticationTest.cs" />
+  </ItemGroup>
 </Project>

@@ -1,3 +1,4 @@
+using HVO.Edge.Hosting.Authentication;
 using HVO.Edge.Hosting.Configuration;
 using HVO.Edge.Hosting.Diagnostics;
 using HVO.Edge.Outbox;
@@ -17,6 +18,8 @@ internal static class HomeAssistantExporterRegistration
             .Bind(configuration.GetSection(HomeAssistantExporterOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<HomeAssistantExporterOptions>, HomeAssistantExporterOptionsValidator>());
+        services.AddHvoEdgeIngestAuthentication<HomeAssistantExporterOptions>(configuration,
+            "HomeAssistant:Exporter:CentralApiKeySecret", static options => options.CentralApiKeySecret);
         services.AddSingleton<HomeAssistantExporterCredential>();
         services.AddHostedService<HomeAssistantExporterInitializer>();
         services.AddSingleton<HomeAssistantExporterState>();
@@ -40,8 +43,6 @@ internal sealed class HomeAssistantExporterInitializer(
 {
     public Task StartingAsync(CancellationToken cancellationToken)
     {
-        credential.CentralApiKey = secretResolver.ReadRequired(
-            options.Value.CentralApiKeySecret, "HomeAssistant:Exporter:CentralApiKeySecret");
         if (options.Value.Enabled)
         {
             credential.AccessToken = secretResolver.ReadRequired(

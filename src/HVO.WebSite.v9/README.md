@@ -76,7 +76,9 @@ for dates, paging, hourly aggregation and missing-data semantics.
 **Keycloak client roles** (`AppRoles.cs`): `Admin`, `User`. The client must
 emit these values in a flat `roles` claim in its ID token.
 
-**API key scopes** (`ApiScopes.cs`): `ingest:weather`, `ingest:bms`, `ingest:images`, `ingest:power`, `read:weather`, `read:power`, `read:api`
+**API scopes** (`ApiScopes.cs`): `ingest:weather`, `ingest:bms`, `ingest:images`, `ingest:power`, `read:weather`, `read:power`, `read:api`.
+They apply to Keycloak M2M bearer tokens and static API keys. See
+[Phase 2 credential and audience settings](../../docs/development/keycloak-m2m.md).
 
 ## Configuration
 

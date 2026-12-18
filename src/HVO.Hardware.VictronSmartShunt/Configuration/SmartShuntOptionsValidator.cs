@@ -19,8 +19,6 @@ public sealed class SmartShuntOptionsValidator : IValidateOptions<SmartShuntOpti
             failures.Add("SmartShunt:CentralIngestBaseEndpoint must be an absolute HTTP(S) URI without credentials, query, or fragment.");
         else if (endpoint.Scheme != "https" && !options.AllowInsecureCentralIngest)
             failures.Add("SmartShunt:CentralIngestBaseEndpoint must use HTTPS unless insecure ingest is explicitly enabled for testing.");
-        if (string.IsNullOrWhiteSpace(options.CentralApiKeySecret))
-            failures.Add("SmartShunt:CentralApiKeySecret is required.");
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 }

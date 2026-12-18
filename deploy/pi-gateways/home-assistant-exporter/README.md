@@ -18,3 +18,9 @@ approved HA-owned Kasa/Govee mappings and securely materialize:
 Keep `Enabled` false until the previous writer for every mapped physical source is stopped and its outbox is drained. The exporter reconciles current HA state and future `state_changed` events; it never reads Recorder history. HVO-owned MQTT entities and MQTT-platform mappings are rejected.
 
 Provision the central key through `Seeding--HomeAssistantExporterApiKey` and matching `Seeding--HomeAssistantExporterSources--<index>` Key Vault entries before enabling export. The website seeds both ingest scopes and exact source claims; broad legacy keys cannot write a reserved source.
+
+To use `ClientCredentials` for central delivery, configure `Edge:IngestAuth`
+and provision an issuer-controlled exact `source` claim for each exporter mapping.
+Use a website source binding to share an existing static key reservation.
+The Home Assistant websocket access-token file is still required when the
+exporter is enabled. [Phase 2 configuration](../../../docs/development/keycloak-m2m.md)

@@ -24,8 +24,6 @@ public sealed class StationOptionsValidator(EdgeRuntimeIdentity identity) : IVal
             failures.Add("Station:CentralIngestBaseEndpoint must be an absolute HTTP(S) URI without credentials, query, or fragment.");
         else if (endpoint.Scheme != "https" && !options.AllowInsecureCentralIngest)
             failures.Add("Station:CentralIngestBaseEndpoint must use HTTPS unless insecure ingest is explicitly enabled.");
-        if (string.IsNullOrWhiteSpace(options.CentralApiKeySecret))
-            failures.Add("Station:CentralApiKeySecret is required.");
         if (options.LegacyArchiveConsoleUtcOffsetHours is null or < -12 or > 14)
             failures.Add("Station:LegacyArchiveConsoleUtcOffsetHours must be configured between -12 and 14 for deterministic legacy migration.");
         if (!Path.IsPathFullyQualified(options.LocalDatabasePath) || string.IsNullOrWhiteSpace(Path.GetFileName(options.LocalDatabasePath)))

@@ -1,4 +1,4 @@
-using HVO.Edge.Hosting.Configuration;
+using HVO.Edge.Hosting.Authentication;
 using HVO.Edge.Hosting.Diagnostics;
 using HVO.Edge.Outbox;
 using HVO.Hardware.Eg4.Configuration;
@@ -53,7 +53,8 @@ public static class Eg4ServiceCollectionExtensions
             services.AddSingleton<IEg4TelemetrySource, Eg4TelemetrySourceRouter>();
         }
 
-        services.AddSingleton<Eg4CentralIngestCredential>();
+        services.AddHvoEdgeIngestAuthentication<Eg4Options>(configuration,
+            "Eg4:CentralApiKeySecret", static options => options.CentralApiKeySecret);
         services.AddHostedService<Eg4CollectorInitializer>();
         services.AddScoped<IEg4PowerOutboxWriter, PowerOutboxWriter>();
         services.AddSingleton<IEdgeOutboxBatchSender, Eg4OutboxBatchSender>();
@@ -68,17 +69,13 @@ public static class Eg4ServiceCollectionExtensions
 }
 
 internal sealed class Eg4CollectorInitializer(
-    IOptions<Eg4Options> options,
-    IOptions<EdgeOutboxOptions> outboxOptions,
-    SecretFileResolver secretResolver,
-    Eg4CentralIngestCredential credential) : IHostedLifecycleService
+    IOptions<EdgeOutboxOptions> outboxOptions) : IHostedLifecycleService
 {
     public Task StartingAsync(CancellationToken cancellationToken)
     {
         if (outboxOptions.Value.PayloadType != HVO.Edge.Contracts.EdgePayloadTypes.Eg4Observation
             || outboxOptions.Value.PayloadVersion != "1")
             throw new InvalidOperationException("EG4 requires Outbox:PayloadType com.hvo.eg4.observation.v1 and PayloadVersion 1.");
-        credential.ApiKey = secretResolver.ReadRequired(options.Value.CentralApiKeySecret, "Eg4:CentralApiKeySecret");
         return Task.CompletedTask;
     }
 

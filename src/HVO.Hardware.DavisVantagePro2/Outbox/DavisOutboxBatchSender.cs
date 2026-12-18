@@ -1,3 +1,4 @@
+using HVO.Edge.Hosting.Authentication;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,7 +11,6 @@ namespace HVO.Hardware.DavisVantagePro2.Outbox;
 
 internal sealed class DavisOutboxBatchSender(
     IHttpClientFactory clientFactory,
-    DavisCentralIngestCredential credential,
     IOptions<StationOptions> options) : IEdgeOutboxBatchSender
 {
     public async Task<IReadOnlyList<EdgeOutboxSendOutcome>> SendAsync(
@@ -67,9 +67,9 @@ internal sealed class DavisOutboxBatchSender(
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
                 new Uri(new Uri(options.Value.CentralIngestBaseEndpoint!), relativeEndpoint));
-            request.Headers.Add("X-Api-Key", credential.ApiKey);
             request.Content = JsonContent.Create(items.Select(static item => item.Payload).ToArray(), options: JsonSerializerOptions.Web);
-            using var response = await clientFactory.CreateClient("HvoEdge").SendAsync(request, cancellationToken);
+            using var client = clientFactory.CreateClient(EdgeIngestAuthentication.ClientName);
+            using var response = await client.SendAsync(request, cancellationToken);
             var status = Classify(response.StatusCode);
             if (status != EdgeOutboxSendStatus.Sent)
                 return items.Select(item => new EdgeOutboxSendOutcome(item.Record.Id, status, $"Central ingest returned HTTP {(int)response.StatusCode}")).ToArray();

@@ -1,3 +1,5 @@
+using HVO.TestSupport;
+using HVO.Hardware.Eg4.Hosting;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -22,6 +24,17 @@ public sealed class Eg4PowerOutboxTests
         Converters = { new JsonStringEnumConverter() }
     };
     private static readonly DateTime RecordedAt = new(2026, 8, 9, 19, 0, 0, DateTimeKind.Utc);
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RegisteredSenderAuthenticatesAgainstLoopback(bool oauth)
+    {
+        await GatewayOutboxAuthenticationTest.VerifyAsync(oauth, "/api/v1/power/readings",
+            Record(Bundle() with { MpptDetail = null, InverterDetail = null }),
+            builder => builder.Services.AddEg4Collector(builder.Configuration, builder.Environment),
+            origin => new Eg4Options { CentralIngestEndpoint = origin.AbsoluteUri });
+    }
 
     [TestMethod]
     public async Task Writer_PersistsOneCompleteBundleAndDeduplicatesSourceTimestamp()
@@ -77,7 +90,6 @@ public sealed class Eg4PowerOutboxTests
             "/api/v1/power/inverter-detail/batch");
         handler.Bodies.Should().HaveCount(3);
         handler.Bodies.Should().OnlyContain(body => BatchLength(body) == 2);
-        handler.ApiKeys.Should().OnlyContain(static key => key == "central-key");
     }
 
     [TestMethod]
@@ -141,7 +153,6 @@ public sealed class Eg4PowerOutboxTests
 
     private static Eg4OutboxBatchSender Sender(StubHandler handler) => new(
         new StubHttpClientFactory(handler),
-        new Eg4CentralIngestCredential { ApiKey = "central-key" },
         Options.Create(new Eg4Options { CentralIngestEndpoint = "https://central.test/" }));
 
     private static int BatchLength(string json)
@@ -195,12 +206,10 @@ public sealed class Eg4PowerOutboxTests
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> response) : HttpMessageHandler
     {
         public List<string> Paths { get; } = [];
-        public List<string?> ApiKeys { get; } = [];
         public List<string> Bodies { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Paths.Add(request.RequestUri!.AbsolutePath);
-            ApiKeys.Add(request.Headers.GetValues("X-Api-Key").SingleOrDefault());
             Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
             return response(request);
         }

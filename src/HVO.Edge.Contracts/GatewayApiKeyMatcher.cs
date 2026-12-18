@@ -4,6 +4,8 @@ public static class GatewayApiKeyMatcher
 {
     public const string HeaderName = "X-Api-Key";
 
+    public static bool HasBearerPrefix(string credential) => credential.StartsWith("hvo_", StringComparison.Ordinal);
+
     public static bool IsMatch(string? configuredApiKey, string? providedApiKey)
     {
         if (!IsConfiguredApiKeyUsable(configuredApiKey))

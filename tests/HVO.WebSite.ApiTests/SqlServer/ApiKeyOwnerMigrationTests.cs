@@ -39,6 +39,7 @@ public sealed class ApiKeyOwnerMigrationTests
         var current = await db.ApiKeys.AsNoTracking().Include(k => k.Owner).SingleAsync(k => k.Id == key.Id);
         Assert.AreEqual(subject, current.Owner!.SubjectId);
         Assert.AreEqual(ownerId, current.Owner.Id);
+        Assert.IsTrue(current.Owner.IsEnabled, "Existing owners remain enabled after upgrade.");
 
         await db.GetService<IMigrator>().MigrateAsync(prior);
         var original = await db.Database.SqlQuery<string>($"""

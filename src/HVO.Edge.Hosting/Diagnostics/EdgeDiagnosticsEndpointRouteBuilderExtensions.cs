@@ -1,4 +1,5 @@
 using HVO.Edge.Contracts;
+using HVO.Edge.Hosting.Authentication;
 using HVO.Edge.Hosting.Telemetry;
 using HVO.Edge.Outbox;
 using Microsoft.AspNetCore.Builder;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace HVO.Edge.Hosting.Diagnostics;
@@ -47,6 +49,7 @@ public static class EdgeDiagnosticsEndpointRouteBuilderExtensions
         IConfiguration configuration,
         IEdgeDiagnosticsSnapshotProvider provider,
         EdgeOutboxDiagnostics outbox,
+        HttpContext context,
         CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
@@ -69,7 +72,10 @@ public static class EdgeDiagnosticsEndpointRouteBuilderExtensions
                 ["health"] = "/diagnostics/health",
                 ["outbox"] = "/diagnostics/outbox"
             },
-            snapshot.ExternalDeliveries ?? []));
+            snapshot.ExternalDeliveries ?? [])
+        {
+            IngestAuth = context.RequestServices.GetService<EdgeIngestTokenProvider>()?.GetDiagnostics()
+        });
     }
 
     private static IResult UpdateOutboxSettings(

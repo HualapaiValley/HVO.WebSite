@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace HVO.Edge.Contracts;
 
 public sealed record GatewayDiagnosticStatusResponse(
@@ -9,7 +11,13 @@ public sealed record GatewayDiagnosticStatusResponse(
     GatewayOutboxDiagnostics Outbox,
     GatewayTelemetryDiagnostics Telemetry,
     IReadOnlyDictionary<string, string> Links,
-    IReadOnlyList<GatewayExternalDeliveryDiagnostics>? ExternalDeliveries = null);
+    IReadOnlyList<GatewayExternalDeliveryDiagnostics>? ExternalDeliveries = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GatewayIngestAuthDiagnostics? IngestAuth { get; init; }
+}
+
+public sealed record GatewayIngestAuthDiagnostics(string Mode, string? TokenState, string? LastErrorCategory);
 
 public sealed record GatewayRuntimeInfo(
     DateTime StartedAtUtc,

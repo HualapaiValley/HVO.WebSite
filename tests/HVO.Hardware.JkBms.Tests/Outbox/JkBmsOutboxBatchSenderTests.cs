@@ -1,3 +1,5 @@
+using HVO.TestSupport;
+using HVO.Hardware.JkBms.Hosting;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -16,6 +18,17 @@ public sealed class JkBmsOutboxBatchSenderTests
     private static readonly DateTime RecordedAt = new(2026, 8, 11, 12, 0, 0, DateTimeKind.Utc);
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RegisteredSenderAuthenticatesAgainstLoopback(bool oauth)
+    {
+        await GatewayOutboxAuthenticationTest.VerifyAsync(oauth, "/api/v1/bms/readings",
+            Record(1, "AA:BB:CC:DD:EE:01", RecordedAt),
+            builder => builder.Services.AddJkBmsCollector(builder.Configuration),
+            origin => new JkBmsOptions { CentralIngestEndpoint = new Uri(origin, "/api/v1/bms/readings").AbsoluteUri });
+    }
+
+    [TestMethod]
     public async Task SendAsync_UsesOneBoundedCloudEventsBatchAndStrictlyAccountsForResults()
     {
         var handler = new StubHandler(_ => Created("{\"inserted\":1,\"skipped\":1,\"failed\":[]}"));
@@ -26,7 +39,6 @@ public sealed class JkBmsOutboxBatchSenderTests
 
         outcomes.Should().OnlyContain(outcome => outcome.Status == EdgeOutboxSendStatus.Sent);
         handler.RequestCount.Should().Be(1);
-        handler.ApiKey.Should().Be("central-key");
         using var body = JsonDocument.Parse(handler.Body!);
         body.RootElement.GetArrayLength().Should().Be(2);
         body.RootElement[0].GetProperty("type").GetString().Should().Be(EdgePayloadTypes.BmsReading);
@@ -95,7 +107,6 @@ public sealed class JkBmsOutboxBatchSenderTests
 
     private static JkBmsOutboxBatchSender Sender(StubHandler handler) => new(
         new StubHttpClientFactory(handler),
-        new JkBmsCentralIngestCredential { ApiKey = "central-key" },
         Options.Create(new JkBmsOptions { CentralIngestEndpoint = "https://central.test/api/v1/bms/readings" }));
 
     private static EdgeOutboxRecord Record(long id, string address, DateTime recordedAt) => new()
@@ -117,12 +128,10 @@ public sealed class JkBmsOutboxBatchSenderTests
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> response) : HttpMessageHandler
     {
         public int RequestCount { get; private set; }
-        public string? ApiKey { get; private set; }
         public string? Body { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             RequestCount++;
-            ApiKey = request.Headers.GetValues("X-Api-Key").Single();
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
             return response(request);
         }

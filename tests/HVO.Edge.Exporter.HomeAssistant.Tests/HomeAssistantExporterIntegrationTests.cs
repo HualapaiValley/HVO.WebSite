@@ -1,3 +1,5 @@
+using HVO.Edge.Hosting.Authentication;
+using HVO.Edge.Hosting.Configuration;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using FluentAssertions;
@@ -48,12 +50,14 @@ public sealed class HomeAssistantExporterIntegrationTests
             ["Outbox:MaxBackoffSeconds"] = "10"
         });
         hostBuilder.Services.AddHvoEdgeOutbox(hostBuilder.Configuration);
-        hostBuilder.Services.AddHttpClient("HvoEdge");
+        await File.WriteAllTextAsync(Path.Combine(directory, options.Value.CentralApiKeySecret), "integration-test-key");
+        hostBuilder.Services.Configure<EdgePathOptions>(paths => paths.SecretsDirectory = directory);
+        hostBuilder.Services.AddHvoEdgeIngestAuthentication<HomeAssistantExporterOptions>(hostBuilder.Configuration,
+            "HomeAssistant:Exporter:CentralApiKeySecret", static settings => settings.CentralApiKeySecret);
         hostBuilder.Services.AddSingleton<IOptions<HomeAssistantExporterOptions>>(options);
         hostBuilder.Services.AddSingleton(new HomeAssistantExporterCredential
         {
-            AccessToken = token,
-            CentralApiKey = "integration-test-key"
+            AccessToken = token
         });
         hostBuilder.Services.AddSingleton<IEdgeOutboxBatchSender, HomeAssistantOutboxBatchSender>();
         hostBuilder.Services.AddHostedService<HomeAssistantRetryRequeueWorker>();

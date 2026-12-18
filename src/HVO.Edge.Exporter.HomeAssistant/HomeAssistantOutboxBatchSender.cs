@@ -1,3 +1,4 @@
+using HVO.Edge.Hosting.Authentication;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -9,7 +10,6 @@ namespace HVO.Edge.Exporter.HomeAssistant;
 
 internal sealed class HomeAssistantOutboxBatchSender(
     IHttpClientFactory clientFactory,
-    HomeAssistantExporterCredential credential,
     IOptions<HomeAssistantExporterOptions> options) : IEdgeOutboxBatchSender
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -56,9 +56,9 @@ internal sealed class HomeAssistantOutboxBatchSender(
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(options.Value.CentralIngestEndpoint!), endpoint));
-                request.Headers.Add("X-Api-Key", credential.CentralApiKey!);
                 request.Content = JsonContent.Create(batch.Select(static item => item.Payload.Payload).ToArray(), options: JsonOptions);
-                using var response = await clientFactory.CreateClient("HvoEdge").SendAsync(request, cancellationToken);
+                using var client = clientFactory.CreateClient(EdgeIngestAuthentication.ClientName);
+                using var response = await client.SendAsync(request, cancellationToken);
                 var status = Classify(response.StatusCode);
                 if (status == EdgeOutboxSendStatus.Sent)
                 {

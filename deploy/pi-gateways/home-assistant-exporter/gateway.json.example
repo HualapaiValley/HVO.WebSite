@@ -1,5 +1,13 @@
 {
   "Edge": {
+    "IngestAuth": {
+      "Mode": "ApiKey",
+      "TokenEndpoint": "https://keycloak.example.invalid/realms/observatory/protocol/openid-connect/token",
+      "ClientId": "observatory-home-assistant-exporter",
+      "ClientSecretFile": "keycloak-client-secret",
+      "Scopes": ["ingest:power", "ingest:weather"],
+      "TimeoutSeconds": 10
+    },
     "Runtime": {
       "ServiceName": "hvo-home-assistant-exporter",
       "GatewayId": "home-assistant-exporter",

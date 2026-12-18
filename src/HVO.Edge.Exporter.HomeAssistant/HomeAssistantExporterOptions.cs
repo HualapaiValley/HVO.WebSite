@@ -55,8 +55,6 @@ internal sealed class HomeAssistantExporterOptionsValidator : IValidateOptions<H
             return ValidateOptionsResult.Fail("HomeAssistant:Exporter:CentralIngestEndpoint must be an absolute HTTP(S) URI without credentials, query, or fragment.");
         if (ingest.Scheme != "https" && !options.AllowInsecureCentralIngest)
             return ValidateOptionsResult.Fail("HomeAssistant:Exporter:CentralIngestEndpoint must use HTTPS unless insecure ingest is explicitly enabled for testing.");
-        if (string.IsNullOrWhiteSpace(options.CentralApiKeySecret))
-            return ValidateOptionsResult.Fail("The central ingest secret file name is required.");
         if (options.RetryExhaustedRequeueMinutes is < 1 or > 1440)
             return ValidateOptionsResult.Fail("The retry-exhausted requeue interval is outside supported bounds.");
         if (options.CoalescingWindowMilliseconds is < 1 or > 5000

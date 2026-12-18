@@ -1,3 +1,4 @@
+using HVO.Edge.Hosting.Authentication;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,7 +11,6 @@ namespace HVO.Hardware.JkBms.Outbox;
 
 internal sealed class JkBmsOutboxBatchSender(
     IHttpClientFactory clientFactory,
-    JkBmsCentralIngestCredential credential,
     IOptions<JkBmsOptions> options) : IEdgeOutboxBatchSender
 {
     public async Task<IReadOnlyList<EdgeOutboxSendOutcome>> SendAsync(
@@ -56,11 +56,11 @@ internal sealed class JkBmsOutboxBatchSender(
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, options.Value.CentralIngestEndpoint);
-            request.Headers.Add("X-Api-Key", credential.ApiKey);
             request.Content = JsonContent.Create(
                 CloudEventsForwardingHelper.WrapBatchAsCloudEvents(ready, "jkbms"),
                 options: JsonSerializerOptions.Web);
-            using var response = await clientFactory.CreateClient("HvoEdge").SendAsync(request, cancellationToken);
+            using var client = clientFactory.CreateClient(EdgeIngestAuthentication.ClientName);
+            using var response = await client.SendAsync(request, cancellationToken);
             var status = Classify(response.StatusCode);
             if (status != EdgeOutboxSendStatus.Sent)
             {

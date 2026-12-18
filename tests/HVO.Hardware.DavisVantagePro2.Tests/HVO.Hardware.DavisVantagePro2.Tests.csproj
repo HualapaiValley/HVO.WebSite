@@ -24,4 +24,8 @@
     <ProjectReference Include="..\..\src\HVO.Hardware.DavisVantagePro2\HVO.Hardware.DavisVantagePro2.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../Shared/LoopbackWebApplication.cs" />
+    <Compile Include="../Shared/GatewayOutboxAuthenticationTest.cs" />
+  </ItemGroup>
 </Project>

@@ -24,4 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/HVO.WebSite.v9/HVO.WebSite.v9.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/LoopbackWebApplication.cs" />
+  </ItemGroup>
 </Project>

@@ -24,4 +24,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\HVO.Hardware.VictronSmartShunt\HVO.Hardware.VictronSmartShunt.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/LoopbackWebApplication.cs" />
+    <Compile Include="../Shared/GatewayOutboxAuthenticationTest.cs" />
+  </ItemGroup>
 </Project>
