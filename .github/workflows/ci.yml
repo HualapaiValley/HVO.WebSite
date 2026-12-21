@@ -35,8 +35,12 @@ env:
   CI_COVERAGE: ${{ github.event_name != 'pull_request_target' }}
 
 jobs:
+  # Gate each candidate checkout even if the trusted review or planner changes.
   review-evidence:
-    if: github.event_name == 'pull_request_target' && !github.event.pull_request.draft && github.run_attempt == 1
+    if: >-
+      github.event_name == 'pull_request_target' && github.event.pull_request.head.repo != null &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
@@ -62,7 +66,10 @@ jobs:
 
   plan:
     needs: review-evidence
-    if: ${{ !cancelled() && (github.event_name != 'pull_request_target' || (!github.event.pull_request.draft && github.run_attempt == 1 && needs.review-evidence.result == 'success' && needs.review-evidence.outputs.eligible == 'true')) }}
+    if: >-
+      ${{ !cancelled() &&
+      (github.event_name != 'pull_request_target' || (github.event.pull_request.head.repo != null && github.event.pull_request.head.repo.full_name == github.repository)) &&
+      (github.event_name != 'pull_request_target' || (!github.event.pull_request.draft && github.run_attempt == 1 && needs.review-evidence.result == 'success' && needs.review-evidence.outputs.eligible == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -102,7 +109,10 @@ jobs:
 
   validation:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (true) }}
+    if: >-
+      ${{ !cancelled() &&
+      (github.event_name != 'pull_request_target' || (github.event.pull_request.head.repo != null && github.event.pull_request.head.repo.full_name == github.repository)) &&
+      needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -137,7 +147,10 @@ jobs:
 
   home-assistant:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (toJSON(fromJSON(needs.plan.outputs.plan).lanes['home-assistant']) != '[]') }}
+    if: >-
+      ${{ !cancelled() &&
+      (github.event_name != 'pull_request_target' || (github.event.pull_request.head.repo != null && github.event.pull_request.head.repo.full_name == github.repository)) &&
+      needs.plan.result == 'success' && (toJSON(fromJSON(needs.plan.outputs.plan).lanes['home-assistant']) != '[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -172,7 +185,10 @@ jobs:
 
   sql-server:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (toJSON(fromJSON(needs.plan.outputs.plan).lanes['sql-server']) != '[]') }}
+    if: >-
+      ${{ !cancelled() &&
+      (github.event_name != 'pull_request_target' || (github.event.pull_request.head.repo != null && github.event.pull_request.head.repo.full_name == github.repository)) &&
+      needs.plan.result == 'success' && (toJSON(fromJSON(needs.plan.outputs.plan).lanes['sql-server']) != '[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -207,7 +223,10 @@ jobs:
 
   browser:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (toJSON(fromJSON(needs.plan.outputs.plan).lanes.browser) != '[]') }}
+    if: >-
+      ${{ !cancelled() &&
+      (github.event_name != 'pull_request_target' || (github.event.pull_request.head.repo != null && github.event.pull_request.head.repo.full_name == github.repository)) &&
+      needs.plan.result == 'success' && (toJSON(fromJSON(needs.plan.outputs.plan).lanes.browser) != '[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -242,7 +261,10 @@ jobs:
 
   operations:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (fromJSON(needs.plan.outputs.plan).operations) }}
+    if: >-
+      ${{ !cancelled() &&
+      (github.event_name != 'pull_request_target' || (github.event.pull_request.head.repo != null && github.event.pull_request.head.repo.full_name == github.repository)) &&
+      needs.plan.result == 'success' && (fromJSON(needs.plan.outputs.plan).operations) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -271,7 +293,10 @@ jobs:
   # Stable required status: only trusted code judges the complete planned union.
   build-and-test:
     needs: [plan, validation, home-assistant, sql-server, browser, operations]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: >-
+      ${{ !cancelled() &&
+      (github.event_name != 'pull_request_target' || (github.event.pull_request.head.repo != null && github.event.pull_request.head.repo.full_name == github.repository)) &&
+      needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:
@@ -292,7 +317,10 @@ jobs:
 
   docker-smoke:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (true) }}
+    if: >-
+      ${{ !cancelled() &&
+      (github.event_name != 'pull_request_target' || (github.event.pull_request.head.repo != null && github.event.pull_request.head.repo.full_name == github.repository)) &&
+      needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

@@ -83,18 +83,28 @@ export async function returnDraft(api, pr) {
   }
 }
 
+function isSameRepo(pr, repository) {
+  return pr.head.repo?.full_name?.toLowerCase() === repository.toLowerCase();
+}
+
 export async function reconcile(api, number, action = '') {
   const snapshot = await api.snapshot(number);
   const { pr } = snapshot;
   const evidence = evaluate(snapshot);
+  // Job skips alone cannot deny the candidate-head statuses published here.
+  const sameRepo = isSameRepo(pr, api.repository);
+  if (pr.state === 'open' && !sameRepo) {
+    evidence.errors.push('Standard CI requires a pull request from this repository');
+    evidence.eligible = false;
+  }
   if (pr.state === 'open' && !snapshot.mergeBinding?.verified) { evidence.errors.push('Current GitHub head/base/tested-merge binding is unavailable'); evidence.eligible = false; }
-  const ci = pr.state === 'open' ? await currentCI(api, pr, evidence.reviews) : null;
+  const ci = pr.state === 'open' && sameRepo ? await currentCI(api, pr, evidence.reviews) : null;
   let next = phase({ pr, evidence, ci, action });
   // Source synchronization always returns to draft, even if someone pre-published matching JSON.
   const ciFailure = ci?.invalid || (ci?.status === 'completed' && (ci.conclusion !== 'success' || !ci.qualified));
   const invalid = pr.state === 'open' && (action === 'synchronize' || action === 'converted_to_draft' || (action === 'opened' && !pr.draft) || !evidence.eligible || (ciFailure && action !== 'ready_for_review'));
   const fresh = await api.pull(number);
-  if (fresh.head.sha !== pr.head.sha || fresh.base.sha !== pr.base.sha || fresh.merge_commit_sha !== pr.merge_commit_sha || fresh.state !== pr.state || fresh.draft !== pr.draft || fresh.body !== pr.body) throw new Error('Candidate changed during metadata reconciliation; retry the current event');
+  if (fresh.head.sha !== pr.head.sha || fresh.base.sha !== pr.base.sha || fresh.merge_commit_sha !== pr.merge_commit_sha || fresh.state !== pr.state || fresh.draft !== pr.draft || fresh.body !== pr.body || isSameRepo(fresh, api.repository) !== sameRepo) throw new Error('Candidate changed during metadata reconciliation; retry the current event');
   if (invalid) await returnDraft(api, pr);
   if (action === 'opened') next = 'workflow:draft';
   await replacePhase(api, pr, next, evidence.depth);
