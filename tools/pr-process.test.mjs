@@ -9,10 +9,11 @@ import { reconcile, replacePhase, currentCI, runBinding, returnDraft } from './p
 const examples = JSON.parse(await readFile(new URL('./pr-process-fixture.json', import.meta.url), 'utf8'));
 const body = value => `Readable evidence.\n<!-- hvo-pr-process\n${JSON.stringify(value)}\n-->`;
 const authorized = publisher => ({ login: publisher, verified: true, permission: 'write' });
+const testRepo = 'test/repo';
 function fixture() {
   const values = structuredClone(examples);
   const snapshot = {
-    pr: { number: 1, node_id: 'PR_1', body: '', user: { login: values.author.publisher }, head: { sha: values.author.headSha, ref: 'feature/pilot' }, base: { sha: values.author.baseSha, ref: 'main' }, merge_commit_sha: '3'.repeat(40), draft: false, state: 'open', labels: [], html_url: 'https://example.test/pull/1' },
+    pr: { number: 1, node_id: 'PR_1', body: '', user: { login: values.author.publisher }, head: { sha: values.author.headSha, ref: 'feature/pilot', repo: { full_name: testRepo } }, base: { sha: values.author.baseSha, ref: 'main' }, merge_commit_sha: '3'.repeat(40), draft: false, state: 'open', labels: [], html_url: 'https://example.test/pull/1' },
     comments: [], threads: [], files: [{ filename: 'tools/pr-process.mjs' }], mergeBinding: { verified: true, headSha: values.author.headSha, baseSha: values.author.baseSha, mergeSha: '3'.repeat(40) },
   };
   function sync() {
@@ -372,8 +373,14 @@ test('metadata controller source invalidation converts draft and cancels active 
   const result = await reconcile(api, 1, 'synchronize'); assert.equal(result.phase, 'workflow:review'); assert.ok(calls.some(x => x[0] === 'graphql')); assert.ok(calls.some(x => x[0].endsWith('/99/cancel'))); assert.equal(calls.find(x => x[0].includes('/statuses/'))[2].state, 'failure');
 });
 test('metadata controller does not mutate if candidate moves during reconciliation', async () => {
-  const f = fixture(); f.sync(); const calls = []; const api = { repository: 'test/repo', snapshot: async () => f.snapshot, pull: async () => ({ ...f.snapshot.pr, base: { sha: '3'.repeat(40) } }), request: async (...args) => { calls.push(args); return { workflow_runs: [] }; } };
-  await assert.rejects(() => reconcile(api, 1), /changed during/); assert.equal(calls.length, 1);
+  const f = fixture(); f.sync();
+  for (const change of [{ base: { sha: '3'.repeat(40) } }, { head: { ...f.snapshot.pr.head, repo: null } }]) {
+    const calls = [];
+    const api = { repository: testRepo, snapshot: async () => f.snapshot, pull: async () => ({ ...f.snapshot.pr, ...change }), request: async (...args) => { calls.push(args); return { workflow_runs: [] }; } };
+    await assert.rejects(() => reconcile(api, 1), /changed during/);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0][0], /\/runs\?/);
+  }
 });
 test('manual draft transition cancels active standard CI even if review remains valid', async () => {
   const f = fixture(); f.sync(); f.snapshot.pr.draft = true; const calls = [];
@@ -422,8 +429,87 @@ test('PR396 F1 current failed/cancelled CI returns an eligible ready PR to draft
     assert.ok(calls.some(x => x[0].endsWith('/comments') && x[2].body.includes(f.run.html_url)));
   }
 });
+test('forks and deleted forks get failing commit statuses even with eligible independent review', async () => {
+  for (const repo of [{ full_name: 'fork/repo' }, null]) {
+    const f = ciFixture();
+    f.snapshot.pr.head.repo = repo;
+    assert.equal(evaluate(f.snapshot).eligible, true);
+    const writes = [];
+    const api = {
+      ...f.api,
+      snapshot: async () => f.snapshot,
+      pull: async () => f.snapshot.pr,
+      graphql: async query => writes.push(query),
+      request: async (path, method, data) => {
+        if (method) { writes.push({ path, data }); return {}; }
+        return f.api.request(path);
+      },
+    };
+    const result = await reconcile(api, 1, 'ready_for_review');
+    assert.equal(result.eligible, false);
+    assert.equal(result.ci, null);
+    assert.match(result.errors.join('\n'), /requires a pull request from this repository/);
+    assert.ok(writes.some(x => typeof x === 'string' && x.includes('convertPullRequestToDraft')));
+    assert.deepEqual(writes.filter(x => x.path?.endsWith(`/statuses/${f.snapshot.pr.head.sha}`)).map(x => [x.data.context, x.data.state]), [
+      ['Review Evidence', 'failure'], ['build-and-test', 'failure'], ['docker-smoke', 'failure'],
+    ]);
+  }
+});
+
+const workflow = JSON.parse(execFileSync('ruby', ['-rjson', '-ryaml', '-e', 'v=YAML.load_file(".github/workflows/ci.yml"); v["on"]=v.delete(true) if v.key?(true); puts JSON.generate(v)'], { encoding: 'utf8' }));
+const jobCondition = job => job.if.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replaceAll('needs.review-evidence', 'needs.review_evidence');
+
+test('every CI job has a null-safe repository guard, including every candidate checkout', () => {
+  const sameRepo = 'github.event.pull_request.head.repo != null && github.event.pull_request.head.repo.full_name == github.repository';
+  const guard = `(github.event_name != 'pull_request_target' || (${sameRepo}))`;
+  for (const [name, job] of Object.entries(workflow.jobs)) {
+    const condition = jobCondition(job);
+    const candidateCheckouts = job.steps.filter(step => step.uses?.startsWith('actions/checkout@') && ![
+      '${{ github.event.pull_request.base.sha }}',
+      "${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.sha }}",
+    ].includes(step.with?.ref));
+    if (name === 'review-evidence') {
+      assert.equal(candidateCheckouts.length, 0, name);
+      assert.ok(condition.startsWith(`github.event_name == 'pull_request_target' && ${sameRepo} && `), name);
+    } else {
+      assert.ok(condition.startsWith(`!cancelled() && ${guard} && `), name);
+      for (const checkout of candidateCheckouts) assert.equal(checkout.with?.['persist-credentials'], false, name);
+    }
+  }
+});
+
+for (const { name, event, repo, allowed } of [
+  { name: 'same-repo PR', event: 'pull_request_target', repo: { full_name: testRepo }, allowed: true },
+  { name: 'fork PR', event: 'pull_request_target', repo: { full_name: 'fork/repo' }, allowed: false },
+  { name: 'deleted fork PR', event: 'pull_request_target', repo: null, allowed: false },
+  { name: 'main push', event: 'push', allowed: true },
+  { name: 'nightly schedule', event: 'schedule', allowed: true },
+  { name: 'manual dispatch', event: 'workflow_dispatch', allowed: true },
+]) {
+  test(`CI job conditions admit the correct work for ${name}`, () => {
+    const prEvent = event === 'pull_request_target';
+    const context = {
+      github: { event_name: event, repository: testRepo, event: prEvent ? { pull_request: { head: { repo }, draft: false } } : {}, run_attempt: 1 },
+      // Give downstream jobs a successful plan even for forks to verify the
+      // guard at each job boundary without relying on upstream job results.
+      needs: {
+        review_evidence: { result: prEvent ? 'success' : 'skipped', outputs: { eligible: 'true' } },
+        plan: { result: 'success', outputs: { plan: JSON.stringify({
+          lanes: { 'home-assistant': ['HA.Tests'], 'sql-server': ['SQL.Tests'], browser: ['Browser.Tests'] },
+          operations: true,
+        }) } },
+      },
+      cancelled: () => false,
+      fromJSON: JSON.parse,
+      toJSON: JSON.stringify,
+    };
+    for (const [jobName, job] of Object.entries(workflow.jobs)) {
+      assert.equal(runInNewContext(jobCondition(job), context), allowed && (jobName !== 'review-evidence' || prEvent), jobName);
+    }
+  });
+}
+
 test('F1/F2 trusted workflow admission cannot use candidate code and predicates stop on cancellation', () => {
-  const workflow = JSON.parse(execFileSync('ruby', ['-rjson', '-ryaml', '-e', 'v=YAML.load_file(".github/workflows/ci.yml"); v["on"]=v.delete(true) if v.key?(true); puts JSON.generate(v)'], { encoding: 'utf8' }));
   assert.ok(workflow.on.pull_request_target); assert.equal(workflow.on.pull_request, undefined);
   const gate = workflow.jobs['review-evidence']; assert.equal(gate.steps[0].with.ref, '${{ github.event.pull_request.base.sha }}'); assert.equal(gate.steps[0].with['persist-credentials'], false); assert.ok(Object.values(workflow.permissions).every(x => x === 'read'));
   for (const name of ['plan']) {
@@ -434,8 +520,8 @@ test('F1/F2 trusted workflow admission cannot use candidate code and predicates 
     assert.ok(job.steps[0].with.ref.includes('github.event.pull_request.base.sha'));
     assert.equal(job.steps[0].with['persist-credentials'], false);
     assert.equal(job.steps.find(step => step.id === 'plan').run, 'node ../trusted/tools/ci-source.mjs');
-    const expr = job.if.slice(3, -2).replaceAll('needs.review-evidence', 'needs.review_evidence');
-    const context = { github: { event_name: 'pull_request_target', event: { pull_request: { draft: false } }, run_attempt: 1 }, needs: { review_evidence: { result: 'success', outputs: { eligible: 'true' } } }, cancelled: () => false };
+    const expr = jobCondition(job);
+    const context = { github: { event_name: 'pull_request_target', repository: testRepo, event: { pull_request: { draft: false, head: { repo: { full_name: testRepo } } } }, run_attempt: 1 }, needs: { review_evidence: { result: 'success', outputs: { eligible: 'true' } } }, cancelled: () => false };
     assert.equal(runInNewContext(expr, context), true); context.cancelled = () => true; assert.equal(runInNewContext(expr, context), false);
     context.cancelled = () => false; context.github.event_name = 'push'; context.needs.review_evidence.result = 'skipped'; assert.equal(runInNewContext(expr, context), true);
     context.github.event_name = 'schedule'; assert.equal(runInNewContext(expr, context), true);
@@ -458,8 +544,8 @@ test('F1/F2 trusted workflow admission cannot use candidate code and predicates 
   assert.ok(aggregate.steps[0].with.ref.includes('github.event.pull_request.base.sha'));
   assert.equal(aggregate.steps.at(-1).run, 'node trusted/tools/ci-run.mjs aggregate');
   for (const status of ['failure', 'cancelled', 'skipped']) {
-    const context = { needs: { plan: { result: status } }, cancelled: () => false };
-    assert.equal(runInNewContext(aggregate.if.slice(3, -2), context), false);
+    const context = { github: { event_name: 'push' }, needs: { plan: { result: status } }, cancelled: () => false };
+    assert.equal(runInNewContext(jobCondition(aggregate), context), false);
   }
 });
 test('F3 old target/merge and re-run original creation cannot qualify the current candidate', async () => {
