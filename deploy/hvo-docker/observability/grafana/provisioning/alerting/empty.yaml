@@ -1,0 +1,2 @@
+# Keep this directory present in the read-only provisioning mount.
+# Grafana alerting resources are not provisioned by this stack.

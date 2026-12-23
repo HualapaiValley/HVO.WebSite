@@ -113,7 +113,7 @@ services:
     logging: *hvo-local-logging
 
   grafana:
-    image: ${GRAFANA_IMAGE:-grafana/grafana:13.0.1-security-01}
+    image: ${GRAFANA_IMAGE:-grafana/grafana:13.4.1}
     restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER in .env}
